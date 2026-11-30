@@ -34,6 +34,8 @@ import { encryptPickleKey } from "./utils/tokens/pickling";
 import * as StorageManager from "./utils/StorageManager.ts";
 import type BasePlatform from "./BasePlatform.ts";
 import * as createMatrixClientModule from "./utils/createMatrixClient";
+import SettingsStore from "./settings/SettingsStore";
+import { UIFeature } from "./settings/UIFeature";
 
 const { logout, restoreSessionFromStorage, setLoggedIn } = Lifecycle;
 
@@ -682,6 +684,21 @@ describe("Lifecycle", () => {
         });
 
         const refreshToken = "test-refresh-token";
+
+        it("does not use or save an identity server from sign-in when identity-server features are off (Convay EW-03)", async () => {
+            const realGetValue = SettingsStore.getValue.bind(SettingsStore);
+            // @ts-ignore narrowing the mock to the one setting under test
+            vi.spyOn(SettingsStore, "getValue").mockImplementation((name: string, ...rest: unknown[]) =>
+                // @ts-ignore pass-through for every other setting
+                name === UIFeature.IdentityServer ? false : realGetValue(name, ...rest),
+            );
+            const withCreds = vi.spyOn(createMatrixClientModule, "createClientWithCreds");
+
+            await setLoggedIn({ ...credentials, identityServerUrl: "https://is.example" });
+
+            expect(localStorage.getItem("mx_is_url")).toBeNull();
+            expect(withCreds.mock.calls[0][0].identityServerUrl).toBeUndefined();
+        });
 
         it("should remove fresh login flag from session storage", async () => {
             await setLoggedIn(credentials);

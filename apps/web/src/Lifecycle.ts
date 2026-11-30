@@ -29,6 +29,7 @@ import * as StorageManager from "./utils/StorageManager";
 import { LegacyCryptoStoreError } from "./utils/LegacyCryptoStoreError.ts";
 import * as StorageAccess from "./utils/StorageAccess";
 import SettingsStore from "./settings/SettingsStore";
+import { UIFeature } from "./settings/UIFeature";
 import { SettingLevel } from "./settings/SettingLevel";
 import ToastStore from "./stores/ToastStore";
 import { IntegrationManagers } from "./integrations/IntegrationManagers";
@@ -134,15 +135,15 @@ function checkSessionLock(): void {
 class SessionLockStolenError extends Error {}
 
 interface ILoadSessionOpts {
-    /** Set to true to enable guest access tokens and auto-guest registrations. */
+    /** Ignored: guest access is not offered (Convay tenancy, EW-05). */
     enableGuest?: boolean;
-    /** Homeserver URL. Only used if `enableGuest` is true; defines the HS to register against. */
+    /** Ignored: guest access is not offered (Convay tenancy, EW-05). */
     guestHsUrl?: string;
-    /** Identity server URL. Only used if `enableGuest` is true; defines the IS to use. */
+    /** Ignored: guest access is not offered (Convay tenancy, EW-05). */
     guestIsUrl?: string;
     /** If the stored session is a guest account, ignore it and don't load it. */
     ignoreGuest?: boolean;
-    /** Default display name to use when registering as a guest. */
+    /** Ignored: guest access is not offered (Convay tenancy, EW-05). */
     defaultDeviceDisplayName?: string;
     /** The parameters read in at app load time from the URL. */
     urlParams?: URLParams;
@@ -154,38 +155,18 @@ interface ILoadSessionOpts {
 }
 
 /**
- * Get the homeserver URL to use for guest access.
+ * Attempt to load the session from storage, taking into account whether the
+ * session lock had been used.
  *
- * @returns the URL, or undefined if guest access is disabled or no homeserver URL was given.
- */
-function getGuestHsUrl(opts: ILoadSessionOpts): string | undefined {
-    if (!opts.enableGuest) return undefined;
-    if (!opts.guestHsUrl) {
-        logger.warn("Cannot enable guest access: can't determine HS URL to use");
-        return undefined;
-    }
-    return opts.guestHsUrl;
-}
-
-/**
- * Attempt to load the session, taking into account whether guest
- * parameters were provided or the session lock had been used.
+ * Convay tenancy (EW-05): guest access is not offered, so there is no guest
+ * registration here, whatever `opts.enableGuest` says.
  */
 async function tryLoadSession(opts: ILoadSessionOpts): Promise<boolean> {
-    const guestHsUrl = getGuestHsUrl(opts);
-
     if (await restoreSessionFromStorage({ ignoreGuest: Boolean(opts.ignoreGuest) })) {
         return true;
     }
-    if (sessionLockStolen) {
-        return false;
-    }
 
-    if (guestHsUrl) {
-        return registerAsGuest(guestHsUrl, opts.guestIsUrl, opts.defaultDeviceDisplayName);
-    }
-
-    // fall back to welcome screen
+    // fall back to welcome screen (also when the session lock was stolen)
     return false;
 }
 
@@ -506,43 +487,6 @@ function onFailedDelegatedAuthLogin(description: string | ReactNode, tryAgain?: 
     });
 }
 
-function registerAsGuest(hsUrl: string, isUrl?: string, defaultDeviceDisplayName?: string): Promise<boolean> {
-    logger.log(`Doing guest login on ${hsUrl}`);
-
-    // create a temporary MatrixClient to do the login
-    const client = createClient({
-        baseUrl: hsUrl,
-    });
-
-    return client
-        .registerGuest({
-            body: {
-                initial_device_display_name: defaultDeviceDisplayName,
-            },
-        })
-        .then(
-            (creds) => {
-                logger.log(`Registered as guest: ${creds.user_id}`);
-                return doSetLoggedIn(
-                    {
-                        userId: creds.user_id,
-                        deviceId: creds.device_id,
-                        accessToken: creds.access_token!,
-                        homeserverUrl: hsUrl,
-                        identityServerUrl: isUrl,
-                        guest: true,
-                    },
-                    true,
-                    true,
-                ).then(() => true);
-            },
-            (err) => {
-                logger.error("Failed to register as guest", err);
-                return false;
-            },
-        );
-}
-
 export interface IStoredSession {
     hsUrl: string;
     isUrl: string;
@@ -620,7 +564,11 @@ async function getStoredToken(storageKey: string): Promise<string | AESEncrypted
  */
 export async function getStoredSessionVars(): Promise<Partial<IStoredSession>> {
     const hsUrl = localStorage.getItem(HOMESERVER_URL_KEY) ?? undefined;
-    const isUrl = localStorage.getItem(ID_SERVER_URL_KEY) ?? undefined;
+    // Convay tenancy (EW-03): with identity-server features off, a server saved by
+    // an earlier session is not used.
+    const isUrl = SettingsStore.getValue(UIFeature.IdentityServer)
+        ? (localStorage.getItem(ID_SERVER_URL_KEY) ?? undefined)
+        : undefined;
 
     const accessToken = await getStoredToken(ACCESS_TOKEN_STORAGE_KEY);
     const refreshToken = await getStoredToken(REFRESH_TOKEN_STORAGE_KEY);

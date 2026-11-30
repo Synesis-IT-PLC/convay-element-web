@@ -682,7 +682,12 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
                 // here, but there's no better place in the react-sdk for it. Additionally, we're
                 // abusing the MatrixActionCreator stuff to avoid errors on dispatches.
                 if (payload.event_type === "m.identity_server") {
-                    const fullUrl = payload.event_content ? payload.event_content["base_url"] : null;
+                    // Convay tenancy (EW-03): with identity-server features off, an
+                    // identity server in account data is ignored, as if none were set.
+                    const fullUrl =
+                        payload.event_content && SettingsStore.getValue(UIFeature.IdentityServer)
+                            ? payload.event_content["base_url"]
+                            : null;
                     if (!fullUrl) {
                         MatrixClientPeg.safeGet().setIdentityServerUrl(undefined);
                         localStorage.removeItem("mx_is_access_token");

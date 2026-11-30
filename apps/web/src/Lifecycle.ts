@@ -565,10 +565,13 @@ async function getStoredToken(storageKey: string): Promise<string | AESEncrypted
 export async function getStoredSessionVars(): Promise<Partial<IStoredSession>> {
     const hsUrl = localStorage.getItem(HOMESERVER_URL_KEY) ?? undefined;
     // Convay tenancy (EW-03): with identity-server features off, a server saved by
-    // an earlier session is not used.
-    const isUrl = SettingsStore.getValue(UIFeature.IdentityServer)
-        ? (localStorage.getItem(ID_SERVER_URL_KEY) ?? undefined)
-        : undefined;
+    // an earlier session is not used, and is removed from storage.
+    let isUrl: string | undefined;
+    if (SettingsStore.getValue(UIFeature.IdentityServer)) {
+        isUrl = localStorage.getItem(ID_SERVER_URL_KEY) ?? undefined;
+    } else {
+        localStorage.removeItem(ID_SERVER_URL_KEY);
+    }
 
     const accessToken = await getStoredToken(ACCESS_TOKEN_STORAGE_KEY);
     const refreshToken = await getStoredToken(REFRESH_TOKEN_STORAGE_KEY);
@@ -817,6 +820,11 @@ async function doSetLoggedIn(
 ): Promise<MatrixClient> {
     checkSessionLock();
     credentials.guest = Boolean(credentials.guest);
+    // Convay tenancy (EW-03): with identity-server features off, an identity server
+    // handed over at sign-in (login response, SSO, OIDC) is neither used nor saved.
+    if (!SettingsStore.getValue(UIFeature.IdentityServer)) {
+        credentials.identityServerUrl = undefined;
+    }
 
     const softLogout = isSoftLogout();
 

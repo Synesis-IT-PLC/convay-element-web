@@ -68,6 +68,7 @@ describe("Lifecycle tenancy rules", () => {
         const session = await Lifecycle.getStoredSessionVars();
 
         expect(session.isUrl).toBeUndefined();
+        expect(localStorage.getItem("mx_is_url")).toBeNull();
     });
 
     it("keeps a stored identity server when identity-server features are on", async () => {

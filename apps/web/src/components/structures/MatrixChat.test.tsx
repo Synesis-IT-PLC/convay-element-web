@@ -825,6 +825,47 @@ describe("<MatrixChat />", () => {
             await expect(screen.findByRole("heading", { level: 1, name: "Welcome Ernie" })).resolves.toBeVisible();
         });
 
+        describe("identity server from account data (Convay tenancy, EW-03)", () => {
+            const dispatchIdentityServer = (): void => {
+                act(() =>
+                    defaultDispatcher.dispatch(
+                        {
+                            action: "MatrixActions.accountData",
+                            event_type: "m.identity_server",
+                            event_content: { base_url: "https://is.example" },
+                        },
+                        true,
+                    ),
+                );
+            };
+
+            it("is ignored when identity-server features are off", async () => {
+                await getComponentAndWaitForReady();
+                const realGetValue = SettingsStore.getValue.bind(SettingsStore);
+                // @ts-ignore narrowing the mock to the one setting under test
+                vi.spyOn(SettingsStore, "getValue").mockImplementation((name: string, ...rest: unknown[]) =>
+                    // @ts-ignore pass-through for every other setting
+                    name === UIFeature.IdentityServer ? false : realGetValue(name, ...rest),
+                );
+                mockClient.setIdentityServerUrl = vi.fn();
+
+                dispatchIdentityServer();
+
+                expect(mockClient.setIdentityServerUrl).toHaveBeenCalledWith(undefined);
+                expect(localStorage.getItem("mx_is_url")).toBeNull();
+            });
+
+            it("is used when identity-server features are on", async () => {
+                await getComponentAndWaitForReady();
+                mockClient.setIdentityServerUrl = vi.fn();
+
+                dispatchIdentityServer();
+
+                expect(mockClient.setIdentityServerUrl).toHaveBeenCalledWith("https://is.example");
+                expect(localStorage.getItem("mx_is_url")).toBe("https://is.example");
+            });
+        });
+
         describe("clean up drafts", () => {
             const roomId = "!room:server.org";
             const unknownRoomId = "!room2:server.org";

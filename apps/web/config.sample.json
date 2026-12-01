@@ -28,7 +28,8 @@
     "setting_defaults": {
         "breadcrumbs": true,
         "UIFeature.identityServer": false,
-        "UIFeature.thirdPartyId": false
+        "UIFeature.thirdPartyId": false,
+        "UIFeature.registration": false
     },
     "jitsi": {
         "preferred_domain": "meet.element.io"

@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React from "react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "test-utils-rtl";
 import {
     getMockClientWithEventEmitter,
@@ -24,6 +24,7 @@ import SettingsStore from "../../../settings/SettingsStore";
 import { UIFeature } from "../../../settings/UIFeature";
 import SetIntegrationManager from "./SetIntegrationManager";
 import { SettingLevel } from "../../../settings/SettingLevel";
+import { IntegrationManagers } from "../../../integrations/IntegrationManagers";
 
 describe("SetIntegrationManager", () => {
     const userId = "@alice:server.org";
@@ -42,6 +43,22 @@ describe("SetIntegrationManager", () => {
             <SetIntegrationManager />
         </MatrixClientContext.Provider>
     );
+
+    beforeEach(() => {
+        vi.spyOn(IntegrationManagers.sharedInstance(), "hasManager").mockReturnValue(true);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("should not render manage integrations section when no integration manager is configured", () => {
+        vi.spyOn(IntegrationManagers.sharedInstance(), "hasManager").mockReturnValue(false);
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) => settingName === UIFeature.Widgets);
+        render(getComponent());
+
+        expect(screen.queryByTestId("mx_SetIntegrationManager")).not.toBeInTheDocument();
+    });
 
     it("should not render manage integrations section when widgets feature is disabled", () => {
         vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) => settingName !== UIFeature.Widgets);

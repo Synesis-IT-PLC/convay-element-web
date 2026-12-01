@@ -64,6 +64,8 @@ export default class SetIntegrationManager extends React.Component<EmptyObject, 
         }
 
         if (!SettingsStore.getValue(UIFeature.Widgets)) return null;
+        // Without a configured integration manager the switch would turn on nothing (Convay tenancy, EW-01).
+        if (!IntegrationManagers.sharedInstance().hasManager()) return null;
 
         return (
             <Form.Root

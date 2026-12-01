@@ -107,7 +107,10 @@ export default class CreateRoomDialog extends React.Component<IProps, IState> {
         super(props);
 
         this.askToJoinEnabled = SettingsStore.getValue("feature_ask_to_join");
-        this.advancedSettingsEnabled = SettingsStore.getValue(UIFeature.AdvancedSettings);
+        // The only advanced option is the federation switch. When the deployment turns federation off by
+        // default it is not offered at all (Convay tenancy, EW-01).
+        this.advancedSettingsEnabled =
+            SettingsStore.getValue(UIFeature.AdvancedSettings) && SdkConfig.get().default_federate !== false;
         this.allowCreatingPublicRooms = SettingsStore.getValue(UIFeature.AllowCreatingPublicRooms);
 
         this.supportsRestricted = !!this.props.parentSpace;

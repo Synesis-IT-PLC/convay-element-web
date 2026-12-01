@@ -17,6 +17,7 @@ import { flushPromises, getMockClientWithEventEmitter, mkSpace, mockClientMethod
 import CreateRoomDialog from "./CreateRoomDialog";
 import SettingsStore from "../../../settings/SettingsStore";
 import { UIFeature } from "../../../settings/UIFeature";
+import SdkConfig from "../../../SdkConfig";
 
 describe("<CreateRoomDialog />", () => {
     const userId = "@alice:server.org";
@@ -573,6 +574,46 @@ describe("<CreateRoomDialog />", () => {
             await flushPromises();
 
             expect(onFinished).toHaveBeenCalledWith(true, expect.objectContaining({ name: roomName }));
+        });
+    });
+
+    describe("when federation is off by default (Convay tenancy, EW-01)", () => {
+        let previousConfig: ReturnType<typeof SdkConfig.get>;
+
+        beforeEach(() => {
+            previousConfig = SdkConfig.get();
+            SdkConfig.add({ default_federate: false });
+        });
+
+        afterEach(() => {
+            SdkConfig.put(previousConfig);
+        });
+
+        it("does not offer the federation option", async () => {
+            getComponent();
+            await flushPromises();
+
+            expect(screen.queryByText("Show advanced")).not.toBeInTheDocument();
+            expect(screen.queryByRole("switch", { name: /Block anyone not part of/ })).not.toBeInTheDocument();
+        });
+
+        it("still creates the room without federation", async () => {
+            const onFinished = vi.fn();
+            render(<CreateRoomDialog onFinished={onFinished} />);
+            await flushPromises();
+
+            fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Own server only" } });
+            fireEvent.click(screen.getByText("Create room"));
+            await flushPromises();
+
+            expect(onFinished).toHaveBeenCalledWith(
+                true,
+                expect.objectContaining({
+                    createOpts: expect.objectContaining({
+                        creation_content: expect.objectContaining({ "m.federate": false }),
+                    }),
+                }),
+            );
         });
     });
 });

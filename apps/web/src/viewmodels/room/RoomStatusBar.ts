@@ -26,6 +26,7 @@ import Resend from "../../Resend";
 import { Action } from "../../dispatcher/actions";
 import dis from "../../dispatcher/dispatcher";
 import { LocalRoom, LocalRoomState } from "../../models/LocalRoom";
+import { inviteRefusalText } from "../../utils/tenancy/refusals";
 
 interface PropsWithRoom {
     room: Room | LocalRoom;
@@ -111,12 +112,14 @@ export class RoomStatusBarViewModel
         isResending: boolean,
         hasClickedTermsAndConditions: boolean,
     ): RoomStatusBarViewSnapshot => {
-        const isLocalRoomAndIsError = (room as LocalRoom)["isError"];
-        if (isLocalRoomAndIsError !== undefined) {
-            return {
-                // Local room errors can only be about failed room creation.
-                state: isLocalRoomAndIsError ? RoomStatusBarState.LocalRoomFailed : null,
-            };
+        if (room instanceof LocalRoom) {
+            // Local room errors can only be about failed room creation.
+            if (!room.isError) return { state: null };
+            // Convay tenancy (EW-04): say why, when the organization refused the chat.
+            const description = inviteRefusalText(room.error);
+            return description
+                ? { state: RoomStatusBarState.LocalRoomFailed, description }
+                : { state: RoomStatusBarState.LocalRoomFailed };
         }
 
         // If we're in the process of resending, always show a resending state so we don't flicker.
@@ -215,6 +218,7 @@ export class RoomStatusBarViewModel
 
         // This resets the local room state from error.
         this.props.room.state = LocalRoomState.NEW;
+        this.props.room.error = undefined;
         dis.dispatch({
             action: "local_room_event",
             roomId: this.props.room.roomId,

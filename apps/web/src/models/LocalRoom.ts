@@ -40,6 +40,8 @@ export class LocalRoom extends Room {
     /** Callbacks that should be invoked after the actual room has been created. */
     public afterCreateCallbacks: ((roomId: string) => void)[] = [];
     public state: LocalRoomState = LocalRoomState.NEW;
+    /** Why creating the real room failed, while the state is ERROR. */
+    public error?: unknown;
 
     public constructor(roomId: string, client: MatrixClient, myUserId: string) {
         super(roomId, client, myUserId, { pendingEventOrdering: PendingEventOrdering.Detached });

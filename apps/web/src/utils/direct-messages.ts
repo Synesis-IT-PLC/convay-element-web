@@ -83,8 +83,9 @@ export async function createRoomFromLocalRoom(client: MatrixClient, localRoom: L
             localRoom.actualRoomId = roomId;
             return waitForRoomReadyAndApplyAfterCreateCallbacks(client, localRoom, roomId);
         },
-        () => {
+        (error) => {
             logger.warn(`Error creating DM for local room ${localRoom.roomId}`);
+            localRoom.error = error;
             localRoom.state = LocalRoomState.ERROR;
             client.emit(ClientEvent.Room, localRoom);
         },

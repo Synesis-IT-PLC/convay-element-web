@@ -178,6 +178,8 @@ describe("direct-messages", () => {
             it("should set the room state to error", async () => {
                 await dmModule.createRoomFromLocalRoom(mockClient, localRoom);
                 expect(localRoom.state).toBe(LocalRoomState.ERROR);
+                // Kept so the room's status bar can say why (Convay tenancy, EW-04).
+                expect(localRoom.error).toBe(true);
             });
         });
 

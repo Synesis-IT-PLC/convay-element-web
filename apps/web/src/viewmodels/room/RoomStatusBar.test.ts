@@ -158,6 +158,34 @@ describe("RoomStatusBarViewModel", () => {
             tearDownAfterTest(vm);
             expect(vm.getSnapshot()).toEqual({ state: RoomStatusBarState.LocalRoomFailed });
         });
+        it("should say why when the organization refused the room (Convay tenancy)", () => {
+            const localRoom = new LocalRoom("!example", client, userId);
+            localRoom.state = LocalRoomState.ERROR;
+            localRoom.error = new MatrixError({
+                "errcode": "M_FORBIDDEN",
+                "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+            });
+            vm = new RoomStatusBarViewModel({
+                room: localRoom,
+            });
+            tearDownAfterTest(vm);
+            expect(vm.getSnapshot()).toEqual({
+                state: RoomStatusBarState.LocalRoomFailed,
+                description: "This person is not in your organization, or the user ID does not exist",
+            });
+        });
+        it("should clear the reason when room creation is retried", () => {
+            const localRoom = new LocalRoom("!example", client, userId);
+            localRoom.state = LocalRoomState.ERROR;
+            localRoom.error = new MatrixError({ errcode: "M_FORBIDDEN" });
+            vm = new RoomStatusBarViewModel({
+                room: localRoom,
+            });
+            tearDownAfterTest(vm);
+            vm.onRetryRoomCreationClick();
+            expect(localRoom.state).toBe(LocalRoomState.NEW);
+            expect(localRoom.error).toBeUndefined();
+        });
         it("should resolve state to nothing for any other state for localroom", () => {
             const localRoom = new LocalRoom("!example", client, userId);
             localRoom.state = LocalRoomState.NEW;

@@ -11,6 +11,7 @@ import { useCallback, useState } from "react";
 import { MatrixClientPeg } from "../MatrixClientPeg";
 import { DirectoryMember } from "../utils/direct-messages";
 import { useLatestResult } from "./useLatestResult";
+import { searchPeople } from "../utils/tenancy/peopleSearch";
 
 export interface IUserDirectoryOpts {
     limit: number;
@@ -41,7 +42,7 @@ export const useUserDirectory = (): {
 
             try {
                 setLoading(true);
-                const { results } = await MatrixClientPeg.safeGet().searchUserDirectory(opts);
+                const { results } = await searchPeople(MatrixClientPeg.safeGet(), opts);
                 updateResult(
                     opts,
                     results.map((user) => new DirectoryMember(user)),

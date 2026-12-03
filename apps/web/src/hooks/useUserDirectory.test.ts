@@ -8,13 +8,22 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { waitFor, renderHook, act } from "test-utils-rtl";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { stubClient } from "test-utils";
 
 import { useUserDirectory } from "./useUserDirectory";
 import { MatrixClientPeg } from "../MatrixClientPeg";
+import { searchPeople } from "../utils/tenancy/peopleSearch";
+
+// These tests give results through the user directory, which people search
+// falls back to on a server without the Convay tenancy module.
+vi.mock("../utils/tenancy/peopleSearch", () => ({
+    searchPeople: vi.fn((client: MatrixClient, opts: { term: string; limit?: number }) =>
+        client.searchUserDirectory(opts),
+    ),
+}));
 
 function render() {
     return renderHook(() => useUserDirectory());
@@ -54,6 +63,7 @@ describe("useUserDirectory", () => {
         });
 
         expect(result.current.users[0].name).toBe(query);
+        expect(searchPeople).toHaveBeenCalledWith(cli, { limit: 1, term: query });
     });
 
     it("should work with empty queries", async () => {

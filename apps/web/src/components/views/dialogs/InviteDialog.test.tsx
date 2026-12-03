@@ -30,6 +30,7 @@ import {
 
 import InviteDialog from "./InviteDialog";
 import { InviteKind } from "./InviteDialogTypes";
+import { searchPeople } from "../../../utils/tenancy/peopleSearch";
 import DMRoomMap from "../../../utils/DMRoomMap";
 import SdkConfig from "../../../SdkConfig";
 import { type ValidatedServerConfig } from "../../../utils/ValidatedServerConfig";
@@ -40,6 +41,14 @@ import { DirectoryMember, startDmOnFirstMessage } from "../../../utils/direct-me
 import { MatrixClientPeg } from "../../../MatrixClientPeg.ts";
 
 const mockGetAccessToken = vi.fn().mockResolvedValue("getAccessToken");
+// These tests give results through the user directory, which people search
+// falls back to on a server without the Convay tenancy module.
+vi.mock("../../../utils/tenancy/peopleSearch", () => ({
+    searchPeople: vi.fn((client: MatrixClient, opts: { term: string; limit?: number }) =>
+        client.searchUserDirectory(opts),
+    ),
+}));
+
 vi.mock("../../../IdentityAuthClient", () => ({
     default: vi.fn().mockImplementation(function () {
         return {
@@ -429,6 +438,8 @@ describe("InviteDialog", () => {
 
         const tile = await findByText(screen.getByTestId("invite-dialog-input-wrapper"), aliceId);
         expect(tile).toBeInTheDocument();
+        // Suggestions come from people search, which asks the tenancy module first (EW-04).
+        expect(searchPeople).toHaveBeenCalledWith(mockClient, { term: aliceId });
     });
 
     describe("while the invite is in progress", () => {

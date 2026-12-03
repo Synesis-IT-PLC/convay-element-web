@@ -61,6 +61,7 @@ import MultiInviter from "../../../utils/MultiInviter.ts";
 import { DMRoomTile } from "./invite/DMRoomTile.tsx";
 import { logErrorAndShowErrorDialog } from "../../../utils/ErrorUtils.tsx";
 import UnknownIdentityUsersWarningDialog from "./invite/UnknownIdentityUsersWarningDialog.tsx";
+import { searchPeople } from "../../../utils/tenancy/peopleSearch";
 import { AddressType, getAddressType } from "../../../UserAddress.ts";
 
 interface Result {
@@ -522,8 +523,7 @@ export default class InviteDialog extends React.PureComponent<Props, IInviteDial
 
     private updateSuggestions = debounce(
         async (term: string): Promise<void> => {
-            MatrixClientPeg.safeGet()
-                .searchUserDirectory({ term })
+            searchPeople(MatrixClientPeg.safeGet(), { term })
                 .then(async (r): Promise<void> => {
                     if (term !== this.state.filterText) {
                         // Discard the results - we were probably too slow on the server-side to make

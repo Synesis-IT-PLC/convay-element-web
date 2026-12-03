@@ -18,6 +18,7 @@ import {
     RoomType,
     JoinRule,
     RoomVersionStability,
+    MatrixError,
 } from "matrix-js-sdk/src/matrix";
 import { type CryptoApi } from "matrix-js-sdk/src/crypto-api";
 import { act } from "test-utils-rtl";
@@ -42,6 +43,8 @@ import { ElementCallMemberEventType } from "./call-types";
 import DMRoomMap from "./utils/DMRoomMap";
 import { PreferredRoomVersions } from "./utils/PreferredRoomVersions";
 import SdkConfig from "./SdkConfig";
+import Modal from "./Modal";
+import ErrorDialog from "./components/views/dialogs/ErrorDialog";
 
 /**
  * This should be the same as
@@ -390,6 +393,20 @@ describe("createRoom", () => {
                 invite: expect.any(Array),
             }),
         );
+    });
+
+    it("should say why a chat with someone outside the organization was refused (Convay tenancy)", async () => {
+        const spy = vi.spyOn(Modal, "createDialog");
+        client.createRoom.mockRejectedValueOnce(
+            new MatrixError({ "errcode": "M_FORBIDDEN", "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION" }),
+        );
+
+        expect(await createRoom(client, { dmUserId: "@bob:example.org" })).toBeNull();
+
+        expect(spy).toHaveBeenCalledWith(ErrorDialog, {
+            title: "Failure to create room",
+            description: "This person is not in your organization, or the user ID does not exist",
+        });
     });
 
     it("should set history visibility to invited for DMs", async () => {

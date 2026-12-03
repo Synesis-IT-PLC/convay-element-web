@@ -17,6 +17,7 @@ import SettingsStore from "../settings/SettingsStore";
 import AskInviteAnywayDialog from "../components/views/dialogs/AskInviteAnywayDialog";
 import ConfirmUserActionDialog from "../components/views/dialogs/ConfirmUserActionDialog";
 import { openInviteProgressDialog } from "../components/views/dialogs/InviteProgressDialog.tsx";
+import { inviteRefusalText } from "./tenancy/refusals";
 
 export enum InviteState {
     Invited = "invited",
@@ -276,9 +277,14 @@ export default class MultiInviter {
                     ];
 
                     let errorText: string | undefined;
+                    // Convay tenancy (EW-04): the server names the rule that refused this
+                    // person; the rest of the batch may still be accepted.
+                    const refusalText = inviteRefusalText(err);
                     switch (err.errcode) {
                         case "M_FORBIDDEN":
-                            if (isFederated === false) {
+                            if (refusalText) {
+                                errorText = refusalText;
+                            } else if (isFederated === false) {
                                 errorText = isSpace
                                     ? _t("invite|error_unfederated_space")
                                     : _t("invite|error_unfederated_room");

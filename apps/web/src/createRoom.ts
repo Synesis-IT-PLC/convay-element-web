@@ -49,6 +49,7 @@ import { ElementCallMemberEventType } from "./call-types";
 import { htmlSerializeFromMdIfNeeded } from "./editor/serialize";
 import { SDKContextClass } from "./contexts/SDKContextClass.ts";
 import SdkConfig from "./SdkConfig";
+import { inviteRefusalText } from "./utils/tenancy/refusals";
 
 // we define a number of interfaces which take their names from the js-sdk
 export interface IOpts {
@@ -432,7 +433,9 @@ export default async function createRoom(client: MatrixClient, opts: IOpts): Pro
                     roomId,
                 });
                 logger.error("Failed to create room " + roomId + " " + err);
-                let description = _t("create_room|generic_error");
+                // Convay tenancy (EW-04): a new chat with someone outside the
+                // organization is refused before the room is made.
+                let description = inviteRefusalText(err) ?? _t("create_room|generic_error");
                 if (err.errcode === "M_UNSUPPORTED_ROOM_VERSION") {
                     // Technically not possible with the UI as of April 2019 because there's no
                     // options for the user to change this. However, it's not a bad thing to report

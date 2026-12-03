@@ -87,6 +87,11 @@ export interface RoomStatusBarUnsentMessagesState {
 }
 export interface RoomStatusBarLocalRoomError {
     state: "LocalRoomFailed";
+    /**
+     * Why the server refused to create the room, when it said so in a way the
+     * app can translate. Shown under the title.
+     */
+    description?: string;
 }
 
 export type RoomStatusBarViewSnapshot =
@@ -250,9 +255,18 @@ export function RoomStatusBarView({ vm }: Readonly<RoomStatusBarViewProps>): JSX
                         </Button>
                     }
                 >
-                    <Text className={styles.title} id={bannerTitleId} weight="medium">
-                        {_t("room|status_bar|failed_to_create_room_title")}
-                    </Text>
+                    {snapshot.description ? (
+                        <div className={styles.container}>
+                            <Text className={styles.title} id={bannerTitleId} weight="medium">
+                                {_t("room|status_bar|failed_to_create_room_title")}
+                            </Text>
+                            <Text className={styles.description}>{snapshot.description}</Text>
+                        </div>
+                    ) : (
+                        <Text className={styles.title} id={bannerTitleId} weight="medium">
+                            {_t("room|status_bar|failed_to_create_room_title")}
+                        </Text>
+                    )}
                 </Banner>
             );
         case RoomStatusBarState.UnsentMessages:

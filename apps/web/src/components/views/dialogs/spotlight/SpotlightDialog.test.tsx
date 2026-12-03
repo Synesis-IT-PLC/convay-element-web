@@ -40,6 +40,14 @@ import { SDKContextClass } from "../../../../contexts/SDKContextClass";
 
 vi.useFakeTimers({ shouldAdvanceTime: true });
 
+// These tests give results through the user directory, which people search
+// falls back to on a server without the Convay tenancy module.
+vi.mock("../../../../utils/tenancy/peopleSearch", () => ({
+    searchPeople: vi.fn((client: MatrixClient, opts: { term: string; limit?: number }) =>
+        client.searchUserDirectory(opts),
+    ),
+}));
+
 vi.mock("../../../../utils/Feedback");
 
 vi.mock("../../../../utils/direct-messages", async () => ({

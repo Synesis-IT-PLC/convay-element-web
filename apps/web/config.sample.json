@@ -29,7 +29,8 @@
         "breadcrumbs": true,
         "UIFeature.identityServer": false,
         "UIFeature.thirdPartyId": false,
-        "UIFeature.registration": false
+        "UIFeature.registration": false,
+        "promptBeforeInviteUnknownUsers": false
     },
     "jitsi": {
         "preferred_domain": "meet.element.io"

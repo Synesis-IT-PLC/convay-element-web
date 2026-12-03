@@ -8,13 +8,15 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { waitFor, renderHook, act } from "test-utils-rtl";
 import { type IRoomDirectoryOptions, type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { stubClient } from "test-utils/test-utils";
 
 import { usePublicRoomDirectory } from "./usePublicRoomDirectory";
 import { MatrixClientPeg } from "../MatrixClientPeg";
+import SettingsStore from "../settings/SettingsStore";
+import { UIFeature } from "../settings/UIFeature";
 
 function render() {
     return renderHook(() => usePublicRoomDirectory());
@@ -104,5 +106,27 @@ describe("usePublicRoomDirectory", () => {
         });
 
         expect(result.current.publicRooms).toEqual([]);
+    });
+
+    it("asks the server nothing when the room directory is turned off", async () => {
+        const getValue = SettingsStore.getValue.bind(SettingsStore);
+        vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+            name === UIFeature.RoomDirectory ? false : getValue(name as any, ...rest)) as any);
+        const getThirdpartyProtocols = vi.fn().mockResolvedValue({});
+        const publicRooms = vi.fn();
+        cli.getThirdpartyProtocols = getThirdpartyProtocols;
+        cli.publicRooms = publicRooms;
+
+        const { result } = render();
+        let found: boolean | undefined;
+        await act(async () => {
+            found = await result.current.search({ limit: 1, query: "room" });
+        });
+
+        expect(found).toBe(false);
+        expect(publicRooms).not.toHaveBeenCalled();
+        expect(getThirdpartyProtocols).not.toHaveBeenCalled();
+        expect(result.current.publicRooms).toEqual([]);
+        vi.mocked(SettingsStore.getValue).mockRestore();
     });
 });

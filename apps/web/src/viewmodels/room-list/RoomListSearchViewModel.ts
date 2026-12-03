@@ -16,7 +16,8 @@ import { IS_MAC, Key } from "../../Keyboard";
 import { _t } from "../../languageHandler";
 import { ALTERNATE_KEY_NAME } from "../../accessibility/KeyboardShortcuts";
 import { shouldShowComponent } from "../../customisations/helpers/UIComponents";
-import { UIComponent } from "../../settings/UIFeature";
+import { UIComponent, UIFeature } from "../../settings/UIFeature";
+import SettingsStore from "../../settings/SettingsStore";
 import { MetaSpace } from "../../stores/spaces";
 import { Action } from "../../dispatcher/actions";
 import PosthogTrackers from "../../PosthogTrackers";
@@ -54,7 +55,11 @@ export class RoomListSearchViewModel
         activeSpace: string,
         supportsPstn: boolean,
     ): RoomListSearchViewSnapshot => {
-        const displayExploreButton = activeSpace === MetaSpace.Home && shouldShowComponent(UIComponent.ExploreRooms);
+        // The room directory can also be turned off in config (Convay tenancy, EW-02).
+        const displayExploreButton =
+            activeSpace === MetaSpace.Home &&
+            shouldShowComponent(UIComponent.ExploreRooms) &&
+            SettingsStore.getValue(UIFeature.RoomDirectory);
         const searchShortcut = IS_MAC ? "⌘ K" : _t(ALTERNATE_KEY_NAME[Key.CONTROL]) + " K";
         return {
             displayExploreButton,

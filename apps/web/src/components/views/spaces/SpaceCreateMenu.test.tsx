@@ -60,6 +60,24 @@ describe("<SpaceCreateMenu />", () => {
         expect(asFragment()).toMatchSnapshot();
     });
 
+    it("should offer to search for public spaces", () => {
+        const { getByText } = render(<SpaceCreateMenu onFinished={vi.fn()} />, withClientContextRenderOptions(client));
+        expect(getByText("Search for public spaces")).toBeInTheDocument();
+    });
+
+    it("should not offer to search for public spaces when the room directory is turned off", () => {
+        const realGetValue = SettingsStore.getValue;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) => {
+            if (name === UIFeature.RoomDirectory) return false;
+            return realGetValue(name, roomId);
+        });
+        const { queryByText } = render(
+            <SpaceCreateMenu onFinished={vi.fn()} />,
+            withClientContextRenderOptions(client),
+        );
+        expect(queryByText("Search for public spaces")).toBeNull();
+    });
+
     it("should be able to create a public space", async () => {
         const onFinished = vi.fn();
         client.createRoom.mockResolvedValue({ room_id: "!room:id" });

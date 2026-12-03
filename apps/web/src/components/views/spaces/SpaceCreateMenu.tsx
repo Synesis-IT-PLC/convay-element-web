@@ -237,6 +237,7 @@ const SpaceCreateMenu: React.FC<{
     const settingAllowPublicSpaces = useSettingValue(UIFeature.AllowCreatingPublicSpaces);
     // Room addresses can be turned off (Convay tenancy, EW-07).
     const settingAllowAddresses = useSettingValue(UIFeature.RoomAddresses);
+    const settingRoomDirectory = useSettingValue(UIFeature.RoomDirectory);
     const [visibility, setVisibility] = useState<Visibility | null>(
         settingAllowPublicSpaces === false ? Visibility.Private : null,
     );
@@ -322,7 +323,8 @@ const SpaceCreateMenu: React.FC<{
                     onClick={() => setVisibility(Visibility.Private)}
                 />
 
-                {supportsSpaceFiltering && (
+                {/* The room directory can be turned off (Convay tenancy, EW-02). */}
+                {supportsSpaceFiltering && settingRoomDirectory && (
                     <AccessibleButton kind="primary_outline" onClick={onSearchClick}>
                         {_t("create_space|search_public_button")}
                     </AccessibleButton>

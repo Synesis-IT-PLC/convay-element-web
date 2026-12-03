@@ -18,7 +18,8 @@
     "default_country_code": "GB",
     "show_labs_settings": false,
     "features": {
-        "feature_share_history_on_invite": false
+        "feature_share_history_on_invite": false,
+        "feature_ask_to_join": false
     },
     "default_federate": false,
     "default_theme": "light",
@@ -30,7 +31,11 @@
         "UIFeature.identityServer": false,
         "UIFeature.thirdPartyId": false,
         "UIFeature.registration": false,
-        "promptBeforeInviteUnknownUsers": false
+        "promptBeforeInviteUnknownUsers": false,
+        "UIFeature.allowCreatingPublicRooms": false,
+        "UIFeature.allowCreatingPublicSpaces": false,
+        "UIFeature.roomAddresses": false,
+        "UIFeature.historyBeforeJoining": false
     },
     "jitsi": {
         "preferred_domain": "meet.element.io"

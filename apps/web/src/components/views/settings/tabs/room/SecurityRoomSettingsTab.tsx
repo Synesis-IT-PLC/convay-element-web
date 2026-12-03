@@ -426,20 +426,31 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
         const state = this.props.room.currentState;
         const canChangeHistory = state?.mayClientSendStateEvent(EventType.RoomHistoryVisibility, client);
 
+        // When history from before joining is turned off (Convay tenancy, EW-07), "Members since invited" and
+        // "Anyone" are not offered, so "Members since joining" takes the place of "Members since invited". Either is
+        // still shown for a room that has it already, so its setting can be seen.
+        const allowBeforeJoining = SettingsStore.getValue(UIFeature.HistoryBeforeJoining);
+
         // Map 'joined' to 'invited' for display purposes
-        const displayHistory = history === HistoryVisibility.Joined ? HistoryVisibility.Invited : history;
+        const displayHistory =
+            allowBeforeJoining && history === HistoryVisibility.Joined ? HistoryVisibility.Invited : history;
 
         const isPublicRoom = this.props.room.getJoinRule() === JoinRule.Public;
         const isEncrypted = this.state.encrypted;
 
         const options: Array<{ value: HistoryVisibility; label: string }> = [];
 
+        if (!allowBeforeJoining) {
+            options.push({
+                value: HistoryVisibility.Joined,
+                label: _t("room_settings|security|history_visibility_joined"),
+            });
+        }
+
         // Show "invited" when room's join rule is NOT public OR E2EE is turned on, or if currently selected
         if (
-            !isPublicRoom ||
-            isEncrypted ||
-            history === HistoryVisibility.Invited ||
-            history === HistoryVisibility.Joined
+            (allowBeforeJoining && (!isPublicRoom || isEncrypted || history === HistoryVisibility.Joined)) ||
+            history === HistoryVisibility.Invited
         ) {
             options.push({
                 value: HistoryVisibility.Invited,
@@ -454,7 +465,7 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
         });
 
         // Show "world_readable" when (is public AND not encrypted) OR currently selected
-        if ((isPublicRoom && !isEncrypted) || history === HistoryVisibility.WorldReadable) {
+        if ((allowBeforeJoining && isPublicRoom && !isEncrypted) || history === HistoryVisibility.WorldReadable) {
             options.push({
                 value: HistoryVisibility.WorldReadable,
                 label: _t("room_settings|security|history_visibility_world_readable"),

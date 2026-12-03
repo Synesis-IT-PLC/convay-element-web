@@ -26,6 +26,13 @@ export const enum UIFeature {
     TimelineEnableRelativeDates = "UIFeature.timelineEnableRelativeDates",
     AllowCreatingPublicRooms = "UIFeature.allowCreatingPublicRooms",
     AllowCreatingPublicSpaces = "UIFeature.allowCreatingPublicSpaces",
+    /** Room addresses and publishing to the room directory, in room settings (Convay tenancy, EW-07). */
+    RoomAddresses = "UIFeature.roomAddresses",
+    /**
+     * History visibility that lets people read a room before joining it: "Anyone" (world readable), "Members since
+     * invited" and a space's "Preview space" (Convay tenancy, EW-07).
+     */
+    HistoryBeforeJoining = "UIFeature.historyBeforeJoining",
 }
 
 export { UIComponent } from "@element-hq/element-web-module-api";

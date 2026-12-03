@@ -2339,6 +2339,7 @@
             "encrypted_room_public_confirm_title": "Are you sure you want to make this encrypted room public?",
             "encryption_forced": "Your server requires encryption to be disabled.",
             "encryption_permanent": "Once enabled, encryption cannot be disabled.",
+            "error_guest_access_change_title": "Failed to change guest access",
             "error_join_rule_change_title": "Failed to update the join rules",
             "error_join_rule_change_unknown": "Unknown failure",
             "guest_access_warning": "People with supported clients will be able to join the room without having a registered account.",

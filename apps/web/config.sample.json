@@ -35,7 +35,8 @@
         "UIFeature.allowCreatingPublicRooms": false,
         "UIFeature.allowCreatingPublicSpaces": false,
         "UIFeature.roomAddresses": false,
-        "UIFeature.historyBeforeJoining": false
+        "UIFeature.historyBeforeJoining": false,
+        "UIFeature.roomDirectory": false
     },
     "jitsi": {
         "preferred_domain": "meet.element.io"

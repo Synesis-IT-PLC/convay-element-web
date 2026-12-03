@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React from "react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     ConnectionError,
     type IProtocol,
@@ -31,6 +31,7 @@ import { LocalRoom, LOCAL_ROOM_ID_PREFIX } from "../../../../models/LocalRoom";
 import { DirectoryMember, startDmOnFirstMessage } from "../../../../utils/direct-messages";
 import DMRoomMap from "../../../../utils/DMRoomMap";
 import SettingsStore from "../../../../settings/SettingsStore";
+import { UIFeature } from "../../../../settings/UIFeature";
 import { SettingLevel } from "../../../../settings/SettingLevel";
 import defaultDispatcher from "../../../../dispatcher/dispatcher";
 import SdkConfig from "../../../../SdkConfig";
@@ -281,6 +282,38 @@ describe("Spotlight Dialog", () => {
                 expect(options.length).toBeGreaterThanOrEqual(1);
                 expect(options[0]!.innerHTML).toContain(testPerson.display_name);
             });
+        });
+    });
+
+    describe("when the room directory is turned off", () => {
+        beforeEach(() => {
+            const getValue = SettingsStore.getValue.bind(SettingsStore);
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                name === UIFeature.RoomDirectory ? false : getValue(name as any, ...rest)) as any);
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it("opens on a plain search when asked for public rooms, and asks the server nothing", async () => {
+            render(<SpotlightDialog initialFilter={Filter.PublicRooms} initialText="Room" onFinished={() => null} />);
+            vi.advanceTimersByTime(200);
+            await flushPromisesWithFakeTimers();
+
+            expect(document.querySelector("div.mx_SpotlightDialog_filter")).not.toBeInTheDocument();
+            expect(mockedClient.publicRooms).not.toHaveBeenCalled();
+            expect(mockedClient.getThirdpartyProtocols).not.toHaveBeenCalled();
+        });
+
+        it("does not offer public rooms or spaces", async () => {
+            render(<SpotlightDialog onFinished={() => null} />);
+            vi.advanceTimersByTime(200);
+            await flushPromisesWithFakeTimers();
+
+            expect(screen.queryByText("Public rooms")).not.toBeInTheDocument();
+            expect(screen.queryByText("Public spaces")).not.toBeInTheDocument();
+            expect(screen.getByText("People")).toBeInTheDocument();
         });
     });
 

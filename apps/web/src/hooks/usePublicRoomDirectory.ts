@@ -21,6 +21,7 @@ import SettingsStore from "../settings/SettingsStore";
 import { type Protocols } from "../utils/DirectoryUtils";
 import { useLatestResult } from "./useLatestResult";
 import { useSettingValue } from "./useSettings";
+import { UIFeature } from "../settings/UIFeature";
 
 export const ALL_ROOMS = "ALL_ROOMS";
 const LAST_SERVER_KEY = "mx_last_room_directory_server";
@@ -61,6 +62,8 @@ export const usePublicRoomDirectory = (): {
     const [updateQuery, updateResult] = useLatestResult<IRoomDirectoryOptions, IPublicRoomsChunkRoom[]>(setPublicRooms);
 
     const showNsfwPublicRooms = useSettingValue("SpotlightSearch.showNsfwPublicRooms");
+    // With the room directory turned off (Convay tenancy, EW-02) nothing is asked of the server.
+    const directoryEnabled = useSettingValue(UIFeature.RoomDirectory);
 
     async function initProtocols(): Promise<void> {
         if (!MatrixClientPeg.get()) {
@@ -85,6 +88,7 @@ export const usePublicRoomDirectory = (): {
 
     const search = useCallback(
         async ({ limit = 20, query, roomTypes }: IPublicRoomsOpts): Promise<boolean> => {
+            if (!directoryEnabled) return false;
             const opts: IRoomDirectoryOptions = { limit };
 
             if (config?.roomServer != MatrixClientPeg.safeGet().getDomain()) {
@@ -124,12 +128,12 @@ export const usePublicRoomDirectory = (): {
                 setLoading(false);
             }
         },
-        [config, updateQuery, updateResult, showNsfwPublicRooms],
+        [config, updateQuery, updateResult, showNsfwPublicRooms, directoryEnabled],
     );
 
     useEffect(() => {
-        void initProtocols();
-    }, []);
+        if (directoryEnabled) void initProtocols();
+    }, [directoryEnabled]);
 
     useEffect(() => {
         if (protocols === null) {

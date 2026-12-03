@@ -21,7 +21,8 @@ type RoomListSearchProps = {
 
 /**
  * A search component to be displayed at the top of the room list
- * The `Explore` button is displayed only in the Home meta space and when UIComponent.ExploreRooms is enabled.
+ * The `Explore` button is displayed only in the Home meta space, when UIComponent.ExploreRooms is enabled and the
+ * room directory (UIFeature.roomDirectory) is not turned off.
  */
 export function RoomListSearch({ activeSpace }: RoomListSearchProps): JSX.Element {
     const sdkContext = useContext(SDKContext);

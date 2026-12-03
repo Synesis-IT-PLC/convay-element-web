@@ -16,6 +16,8 @@ import { shouldShowComponent } from "../../customisations/helpers/UIComponents";
 import defaultDispatcher from "../../dispatcher/dispatcher";
 import { Action } from "../../dispatcher/actions";
 import LegacyCallHandler, { LegacyCallHandlerEvent } from "../../LegacyCallHandler";
+import SettingsStore from "../../settings/SettingsStore";
+import { UIFeature } from "../../settings/UIFeature";
 
 vi.mock("../../customisations/helpers/UIComponents", () => ({
     shouldShowComponent: vi.fn(),
@@ -72,6 +74,21 @@ describe("RoomListSearchViewModel", () => {
             tearDownAfterTest(vm);
 
             expect(vm.getSnapshot().displayExploreButton).toBe(false);
+        });
+
+        it("should hide explore button when the room directory is turned off", () => {
+            vi.mocked(shouldShowComponent).mockReturnValue(true);
+            const getValue = SettingsStore.getValue.bind(SettingsStore);
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                name === UIFeature.RoomDirectory ? false : getValue(name as any, ...rest)) as any);
+            const vm = new RoomListSearchViewModel({
+                activeSpace: MetaSpace.Home,
+                legacyCallHandler: context.legacyCallHandler,
+            });
+            tearDownAfterTest(vm);
+
+            expect(vm.getSnapshot().displayExploreButton).toBe(false);
+            vi.mocked(SettingsStore.getValue).mockRestore();
         });
 
         it("should show dial button when PSTN protocol is supported", () => {

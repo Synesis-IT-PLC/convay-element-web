@@ -67,4 +67,13 @@ describe("RoomStatusBarView", () => {
         await userEvent.click(button);
         expect(onRetryRoomCreationClick).toHaveBeenCalled();
     });
+
+    it("renders why a local room could not be created", () => {
+        const { getByRole, getByText } = render(
+            <WithLocalRoomRetry description="This person is not in your organization, or the user ID does not exist." />,
+        );
+        expect(getByRole("status", { name: "Could not start a chat with this user" })).toContainElement(
+            getByText("This person is not in your organization, or the user ID does not exist."),
+        );
+    });
 });

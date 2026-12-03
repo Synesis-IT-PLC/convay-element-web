@@ -26,7 +26,7 @@ import Resend from "../../Resend";
 import { Action } from "../../dispatcher/actions";
 import dis from "../../dispatcher/dispatcher";
 import { LocalRoom, LocalRoomState } from "../../models/LocalRoom";
-import { inviteRefusalText } from "../../utils/tenancy/refusals";
+import { tenancyRefusalText } from "../../utils/tenancy/refusals";
 
 interface PropsWithRoom {
     room: Room | LocalRoom;
@@ -116,7 +116,7 @@ export class RoomStatusBarViewModel
             // Local room errors can only be about failed room creation.
             if (!room.isError) return { state: null };
             // Convay tenancy (EW-04): say why, when the organization refused the chat.
-            const description = inviteRefusalText(room.error);
+            const description = tenancyRefusalText(room.error, "person");
             return description
                 ? { state: RoomStatusBarState.LocalRoomFailed, description }
                 : { state: RoomStatusBarState.LocalRoomFailed };

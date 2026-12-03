@@ -395,18 +395,25 @@ describe("createRoom", () => {
         );
     });
 
-    it("should say why a chat with someone outside the organization was refused (Convay tenancy)", async () => {
+    it.each([
+        ["CONVAY_NOT_IN_ORGANIZATION", "This person is not in your organization, or the user ID does not exist"],
+        [
+            "CONVAY_ROOM_SETTING_NOT_ALLOWED",
+            "Your organization only allows rooms that their members alone can find, read and join",
+        ],
+        [
+            "CONVAY_NO_ORGANIZATION",
+            "You are not a member of an organization yet. Ask your organization's admin to add you",
+        ],
+    ])("should say why the organization refused a new room: %s (Convay tenancy)", async (code, text) => {
         const spy = vi.spyOn(Modal, "createDialog");
         client.createRoom.mockRejectedValueOnce(
-            new MatrixError({ "errcode": "M_FORBIDDEN", "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION" }),
+            new MatrixError({ "errcode": "M_FORBIDDEN", "error": "Not allowed", "com.convay.error": code }),
         );
 
         expect(await createRoom(client, { dmUserId: "@bob:example.org" })).toBeNull();
 
-        expect(spy).toHaveBeenCalledWith(ErrorDialog, {
-            title: "Failure to create room",
-            description: "This person is not in your organization, or the user ID does not exist",
-        });
+        expect(spy).toHaveBeenCalledWith(ErrorDialog, { title: "Failure to create room", description: text });
     });
 
     it("should set history visibility to invited for DMs", async () => {

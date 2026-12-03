@@ -24,6 +24,8 @@ import MatrixClientContext, { useMatrixClientContext } from "../../contexts/Matr
 import MiniAvatarUploader, { AVATAR_SIZE } from "../views/elements/MiniAvatarUploader";
 import PosthogTrackers from "../../PosthogTrackers";
 import EmbeddedPage from "./EmbeddedPage";
+import { useSettingValue } from "../../hooks/useSettings";
+import { UIFeature } from "../../settings/UIFeature";
 
 const onClickSendDm = (ev: ButtonEvent): void => {
     PosthogTrackers.trackInteraction("WebHomeCreateChatButton", ev);
@@ -90,6 +92,7 @@ const HomePage: React.FC<IProps> = ({ justRegistered = false }) => {
     const cli = useMatrixClientContext();
     const config = SdkConfig.get();
     const pageUrl = getHomePageUrl(config, cli);
+    const directoryEnabled = useSettingValue(UIFeature.RoomDirectory);
 
     if (pageUrl) {
         return <EmbeddedPage className="mx_HomePage" url={pageUrl} scrollbar={true} />;
@@ -120,10 +123,13 @@ const HomePage: React.FC<IProps> = ({ justRegistered = false }) => {
                         <ChatSolidIcon />
                         {_tDom("onboarding|send_dm")}
                     </AccessibleButton>
-                    <AccessibleButton onClick={onClickExplore} className="mx_HomePage_button_explore">
-                        <ExploreIcon />
-                        {_tDom("onboarding|explore_rooms")}
-                    </AccessibleButton>
+                    {/* The room directory can be turned off (Convay tenancy, EW-02). */}
+                    {directoryEnabled && (
+                        <AccessibleButton onClick={onClickExplore} className="mx_HomePage_button_explore">
+                            <ExploreIcon />
+                            {_tDom("onboarding|explore_rooms")}
+                        </AccessibleButton>
+                    )}
                     <AccessibleButton onClick={onClickNewRoom} className="mx_HomePage_button_createGroup">
                         <GroupIcon />
                         {_tDom("onboarding|create_room")}

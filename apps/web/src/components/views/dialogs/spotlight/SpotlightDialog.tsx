@@ -66,6 +66,8 @@ import { getCachedRoomIdForAlias } from "../../../../RoomAliasCache";
 import { showStartChatInviteDialog } from "../../../../RoomInvite";
 import { SettingLevel } from "../../../../settings/SettingLevel";
 import SettingsStore from "../../../../settings/SettingsStore";
+import { UIFeature } from "../../../../settings/UIFeature";
+import { useSettingValue } from "../../../../hooks/useSettings";
 import { BreadcrumbsStore } from "../../../../stores/BreadcrumbsStore";
 import { type RoomNotificationState } from "../../../../stores/notifications/RoomNotificationState";
 import { RoomNotificationStateStore } from "../../../../stores/notifications/RoomNotificationStateStore";
@@ -322,7 +324,14 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
     const rovingContext = useContext(RovingTabIndexContext);
     const [query, _setQuery] = useState(initialText);
     const [recentSearches, clearRecentSearches] = useRecentSearches();
-    const [filter, setFilterInternal] = useState<Filter | null>(initialFilter);
+    // The room directory can be turned off (Convay tenancy, EW-02): then there are no public rooms or spaces to
+    // filter on, and the dialog opens on a plain search instead.
+    const directoryEnabled = useSettingValue(UIFeature.RoomDirectory);
+    const [filter, setFilterInternal] = useState<Filter | null>(
+        !directoryEnabled && (initialFilter === Filter.PublicRooms || initialFilter === Filter.PublicSpaces)
+            ? null
+            : initialFilter,
+    );
     const setFilter = useCallback((filter: Filter | null) => {
         setFilterInternal(filter);
         inputRef.current?.focus();
@@ -598,7 +607,7 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                         : _t("spotlight_dialog|heading_without_query")}
                 </h4>
                 <div>
-                    {filter !== Filter.PublicSpaces && supportsSpaceFiltering && (
+                    {filter !== Filter.PublicSpaces && supportsSpaceFiltering && directoryEnabled && (
                         <Option
                             id="mx_SpotlightDialog_button_explorePublicSpaces"
                             onClick={() => setFilter(Filter.PublicSpaces)}
@@ -607,7 +616,7 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                             {filterToLabel(Filter.PublicSpaces)}
                         </Option>
                     )}
-                    {filter !== Filter.PublicRooms && (
+                    {filter !== Filter.PublicRooms && directoryEnabled && (
                         <Option
                             id="mx_SpotlightDialog_button_explorePublicRooms"
                             onClick={() => setFilter(Filter.PublicRooms)}

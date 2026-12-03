@@ -33,6 +33,8 @@ export const enum UIFeature {
      * invited" and a space's "Preview space" (Convay tenancy, EW-07).
      */
     HistoryBeforeJoining = "UIFeature.historyBeforeJoining",
+    /** Browsing the public room directory: the Explore buttons and Spotlight's public rooms and spaces (Convay tenancy, EW-02). */
+    RoomDirectory = "UIFeature.roomDirectory",
 }
 
 export { UIComponent } from "@element-hq/element-web-module-api";

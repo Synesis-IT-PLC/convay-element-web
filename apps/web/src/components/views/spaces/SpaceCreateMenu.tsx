@@ -49,6 +49,9 @@ import { type OpenSpotlightPayload } from "../../../dispatcher/payloads/OpenSpot
 import { useSettingValue } from "../../../hooks/useSettings.ts";
 import { UIFeature } from "../../../settings/UIFeature.ts";
 import SpacePillButton from "../../structures/SpacePillButton.tsx";
+import Modal from "../../../Modal";
+import ErrorDialog from "../dialogs/ErrorDialog";
+import { tenancyRefusalText } from "../../../utils/tenancy/refusals";
 
 /**
  * Creates a space.
@@ -99,6 +102,20 @@ export const createSpace = async (
         andView: true,
         inlineErrors: true,
         ...otherOpts,
+    });
+};
+
+/**
+ * Tell the person that a space could not be created, saying why when the organization refused it (Convay tenancy,
+ * EW-06). Space creation asks for inline errors, so nothing else shows them.
+ *
+ * @param error - The error the creation failed with.
+ */
+export const showCreateSpaceError = (error: unknown): void => {
+    logger.error("Failed to create space", error);
+    Modal.createDialog(ErrorDialog, {
+        title: _t("create_space|error_title"),
+        description: tenancyRefusalText(error, "room") ?? _t("create_room|generic_error"),
     });
 };
 
@@ -218,6 +235,8 @@ const SpaceCreateMenu: React.FC<{
 }> = ({ onFinished }) => {
     const cli = useMatrixClientContext();
     const settingAllowPublicSpaces = useSettingValue(UIFeature.AllowCreatingPublicSpaces);
+    // Room addresses can be turned off (Convay tenancy, EW-07).
+    const settingAllowAddresses = useSettingValue(UIFeature.RoomAddresses);
     const [visibility, setVisibility] = useState<Visibility | null>(
         settingAllowPublicSpaces === false ? Visibility.Private : null,
     );
@@ -271,7 +290,8 @@ const SpaceCreateMenu: React.FC<{
 
             onFinished();
         } catch (e) {
-            logger.error(e);
+            setBusy(false);
+            showCreateSpaceError(e);
         }
     };
 
@@ -344,7 +364,7 @@ const SpaceCreateMenu: React.FC<{
                     setTopic={setTopic}
                     alias={alias}
                     setAlias={setAlias}
-                    showAliasField={visibility === Visibility.Public}
+                    showAliasField={visibility === Visibility.Public && settingAllowAddresses}
                     aliasFieldRef={spaceAliasField}
                 />
 

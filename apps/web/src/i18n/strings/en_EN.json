@@ -707,6 +707,7 @@
         "creating_rooms": "Creating rooms…",
         "done_action": "Go to my space",
         "done_action_first_room": "Go to my first room",
+        "error_title": "Failed to create space",
         "explainer": "Spaces are a way to organize and discover rooms. What kind of space do you want to create?",
         "failed_create_initial_rooms": "Failed to create initial space rooms",
         "failed_invite_users": "Failed to invite the following users to your space: %(csvUsers)s",

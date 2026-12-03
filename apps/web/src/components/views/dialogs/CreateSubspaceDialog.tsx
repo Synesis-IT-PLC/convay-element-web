@@ -8,7 +8,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { type JSX, useRef, useState } from "react";
 import { type Room, JoinRule } from "matrix-js-sdk/src/matrix";
-import { logger } from "matrix-js-sdk/src/logger";
 
 import { _t } from "../../../languageHandler";
 import BaseDialog from "./BaseDialog";
@@ -17,9 +16,11 @@ import MatrixClientContext from "../../../contexts/MatrixClientContext";
 import { BetaPill } from "../beta/BetaCard";
 import type Field from "../elements/Field";
 import type RoomAliasField from "../elements/RoomAliasField";
-import { createSpace, SpaceCreateForm } from "../spaces/SpaceCreateMenu";
+import { createSpace, showCreateSpaceError, SpaceCreateForm } from "../spaces/SpaceCreateMenu";
 import { SubspaceSelector } from "./AddExistingToSpaceDialog";
 import JoinRuleDropdown from "../elements/JoinRuleDropdown";
+import { useSettingValue } from "../../../hooks/useSettings";
+import { UIFeature } from "../../../settings/UIFeature";
 
 interface IProps {
     space: Room;
@@ -38,9 +39,13 @@ const CreateSubspaceDialog: React.FC<IProps> = ({ space, onAddExistingSpaceClick
     const [avatar, setAvatar] = useState<File | undefined>();
     const [topic, setTopic] = useState<string>("");
 
+    // Public spaces and room addresses can be turned off (Convay tenancy, EW-07).
+    const allowPublicSpaces = useSettingValue(UIFeature.AllowCreatingPublicSpaces);
+    const allowAddresses = useSettingValue(UIFeature.RoomAddresses);
+
     const spaceJoinRule = space.getJoinRule();
     let defaultJoinRule = JoinRule.Restricted;
-    if (spaceJoinRule === JoinRule.Public) {
+    if (spaceJoinRule === JoinRule.Public && allowPublicSpaces) {
         defaultJoinRule = JoinRule.Public;
     }
     const [joinRule, setJoinRule] = useState<JoinRule>(defaultJoinRule);
@@ -83,7 +88,8 @@ const CreateSubspaceDialog: React.FC<IProps> = ({ space, onAddExistingSpaceClick
 
             onFinished(true);
         } catch (e) {
-            logger.error(e);
+            setBusy(false);
+            showCreateSpaceError(e);
         }
     };
 
@@ -149,13 +155,13 @@ const CreateSubspaceDialog: React.FC<IProps> = ({ space, onAddExistingSpaceClick
                         setTopic={setTopic}
                         alias={alias}
                         setAlias={setAlias}
-                        showAliasField={joinRule === JoinRule.Public}
+                        showAliasField={joinRule === JoinRule.Public && allowAddresses}
                         aliasFieldRef={spaceAliasField}
                     >
                         <JoinRuleDropdown
                             label={_t("create_space|subspace_join_rule_label")}
                             labelInvite={_t("create_space|subspace_join_rule_invite_only")}
-                            labelPublic={_t("common|public_space")}
+                            labelPublic={allowPublicSpaces ? _t("common|public_space") : undefined}
                             labelRestricted={_t("create_room|join_rule_restricted")}
                             width={478}
                             value={joinRule}

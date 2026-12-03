@@ -358,6 +358,27 @@ describe("MultiInviter", () => {
             expect(client.invite).toHaveBeenCalledWith(ROOMID, MXID2, { shareEncryptedHistory: true });
         });
 
+        it("should say a refused invitee is not in the organization (Convay tenancy)", async () => {
+            vi.mocked(client.invite).mockRejectedValueOnce(
+                new MatrixError({
+                    "errcode": "M_FORBIDDEN",
+                    "error": "Not allowed",
+                    "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+                }),
+            );
+            const room = new Room(ROOMID, client, client.getSafeUserId());
+            room.updateMyMembership(KnownMembership.Join);
+            vi.mocked(client.getRoom).mockReturnValue(room);
+
+            await inviter.invite([MXID1, MXID2]);
+
+            expect(inviter.getErrorText(MXID1)).toBe(
+                "This person is not in your organization, or the user ID does not exist.",
+            );
+            expect(inviter.fatal).toBe(false);
+            expect(client.invite).toHaveBeenCalledWith(ROOMID, MXID2, { shareEncryptedHistory: true });
+        });
+
         it("should blame permissions only when the user really cannot invite", async () => {
             vi.mocked(client.invite).mockRejectedValue(
                 new MatrixError({

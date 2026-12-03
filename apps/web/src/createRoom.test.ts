@@ -429,35 +429,56 @@ describe("createRoom", () => {
         );
     });
 
-    it("should not let guests join by default when guests are turned off", async () => {
-        SdkConfig.add({ disable_guests: true });
+    it("should let guests join and keep history from the invite by default", async () => {
         await createRoom(client, { createOpts: { preset: Preset.PrivateChat } });
-        const { initial_state: state } = vi.mocked(client.createRoom).mock.calls[0][0];
-        expect(state?.some((e) => e.type === "m.room.guest_access")).toBe(false);
-    });
-
-    it.each([
-        ["a DM", { dmUserId: "@bob:example.org" }],
-        ["a private room", { createOpts: { preset: Preset.PrivateChat } }],
-        [
-            "a private space",
-            { createOpts: { preset: Preset.PrivateChat }, historyVisibility: HistoryVisibility.Invited },
-        ],
-    ])("should give %s history from joining when history from before joining is turned off", async (_, opts) => {
-        const getValue = SettingsStore.getValue.bind(SettingsStore);
-        vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
-            name === UIFeature.HistoryBeforeJoining ? false : getValue(name as any, ...rest)) as any);
-
-        await createRoom(client, opts);
-
         expect(client.createRoom).toHaveBeenCalledWith(
             expect.objectContaining({
                 initial_state: expect.arrayContaining([
-                    { type: "m.room.history_visibility", content: { history_visibility: "joined" } },
+                    { state_key: "", type: "m.room.guest_access", content: { guest_access: "can_join" } },
+                    { type: "m.room.history_visibility", content: { history_visibility: "invited" } },
                 ]),
             }),
         );
-        vi.mocked(SettingsStore.getValue).mockRestore();
+    });
+
+    describe("when history from before joining is turned off", () => {
+        beforeEach(() => {
+            const getValue = SettingsStore.getValue.bind(SettingsStore);
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                name === UIFeature.HistoryBeforeJoining ? false : getValue(name as any, ...rest)) as any);
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it.each([
+            ["a DM", { dmUserId: "@bob:example.org" }],
+            ["a private room", { createOpts: { preset: Preset.PrivateChat } }],
+            [
+                "a private space",
+                { createOpts: { preset: Preset.PrivateChat }, historyVisibility: HistoryVisibility.Invited },
+            ],
+        ])("should give %s the full history for members, so the first messages are read", async (_, opts) => {
+            await createRoom(client, opts);
+
+            const { initial_state: state } = vi.mocked(client.createRoom).mock.calls[0][0];
+            expect(state?.filter((e) => e.type === "m.room.history_visibility")).toEqual([
+                { type: "m.room.history_visibility", content: { history_visibility: "shared" } },
+            ]);
+        });
+
+        it("should keep an explicit history visibility other than invited", async () => {
+            await createRoom(client, {
+                createOpts: { preset: Preset.PrivateChat },
+                historyVisibility: HistoryVisibility.Joined,
+            });
+            const { initial_state: state } = vi.mocked(client.createRoom).mock.calls[0][0];
+            expect(state).toContainEqual({
+                type: "m.room.history_visibility",
+                content: { history_visibility: "joined" },
+            });
+        });
     });
 
     it("should respect an explicit history visibility override", async () => {

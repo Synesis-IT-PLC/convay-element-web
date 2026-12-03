@@ -17,8 +17,29 @@ export const MAX_SEARCH_LIMIT = 50;
 /** A page of people search results, shaped like the user directory's. */
 export type PeopleSearchResponse = Awaited<ReturnType<MatrixClient["searchUserDirectory"]>>;
 
-/** Clients whose server has no tenancy search, so the user directory is used. */
-const withoutTenancySearch = new WeakSet<MatrixClient>();
+/** The most words and characters the tenancy module's search accepts in a term. */
+export const MAX_TERM_WORDS = 5;
+export const MAX_TERM_LENGTH = 200;
+
+/** How long the user directory is used after the server said it has no tenancy search. */
+export const FALLBACK_MS = 5 * 60 * 1000;
+
+/** When each client's server last said it has no tenancy search. */
+const withoutTenancySearchSince = new WeakMap<MatrixClient, number>();
+
+/**
+ * The term as the tenancy module accepts it: no control characters, at most five words and 200 characters. The
+ * module refuses anything else, so a longer term (a pasted full name, say) is searched by its first words.
+ */
+export function moduleSearchTerm(term: string): string {
+    // Control characters and lone surrogates are refused by the module; treat them as spaces.
+    const words = term
+        .replace(/[\p{Cc}\p{Cs}]/gu, " ")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, MAX_TERM_WORDS);
+    return words.join(" ").slice(0, MAX_TERM_LENGTH).trim();
+}
 
 /**
  * Search for people to invite or start a chat with (Convay tenancy, EW-04).
@@ -29,7 +50,8 @@ const withoutTenancySearch = new WeakSet<MatrixClient>();
  * the searcher already shares a room with.
  *
  * On a server without the module (the endpoint answers 404 or 405), it falls
- * back to the standard user directory for the rest of the session.
+ * back to the standard user directory, and tries the module again after five
+ * minutes, in case the answer came from a restart.
  *
  * @param client - The signed-in client.
  * @param opts.term - What the person typed.
@@ -39,8 +61,11 @@ export async function searchPeople(
     client: MatrixClient,
     { term, limit }: { term: string; limit?: number },
 ): Promise<PeopleSearchResponse> {
-    if (!withoutTenancySearch.has(client)) {
-        const body: { search_term: string; limit?: number } = { search_term: term };
+    const since = withoutTenancySearchSince.get(client);
+    const moduleTerm = moduleSearchTerm(term);
+    // A term with nothing left to search for goes to the user directory, as it would without the module.
+    if (moduleTerm && (since === undefined || Date.now() - since >= FALLBACK_MS)) {
+        const body: { search_term: string; limit?: number } = { search_term: moduleTerm };
         if (limit !== undefined) body.limit = Math.min(Math.max(Math.floor(limit), 1), MAX_SEARCH_LIMIT);
         try {
             const response = await client.http.authedRequest<PeopleSearchResponse>(
@@ -50,6 +75,7 @@ export async function searchPeople(
                 body,
                 { prefix: TENANCY_API_PREFIX },
             );
+            withoutTenancySearchSince.delete(client);
             return {
                 limited: response.limited,
                 // The module gives null for a missing name or picture; the directory leaves them out.
@@ -62,7 +88,7 @@ export async function searchPeople(
         } catch (e) {
             if (!(e instanceof HTTPError) || (e.httpStatus !== 404 && e.httpStatus !== 405)) throw e;
             logger.warn("No tenancy people search on this server; using the user directory", e);
-            withoutTenancySearch.add(client);
+            withoutTenancySearchSince.set(client, Date.now());
         }
     }
     return client.searchUserDirectory(limit === undefined ? { term } : { term, limit });

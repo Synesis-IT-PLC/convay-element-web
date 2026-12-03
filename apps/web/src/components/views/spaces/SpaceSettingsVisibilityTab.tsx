@@ -23,6 +23,8 @@ import AliasSettings from "../room_settings/AliasSettings";
 import { useStateToggle } from "../../../hooks/useStateToggle";
 import { useLocalEcho } from "../../../hooks/useLocalEcho";
 import JoinRuleSettings from "../settings/JoinRuleSettings";
+import { useSettingValue } from "../../../hooks/useSettings";
+import { UIFeature } from "../../../settings/UIFeature";
 import { useRoomState } from "../../../hooks/useRoomState";
 import SettingsFieldset from "../settings/SettingsFieldset";
 import { useAsyncMemo } from "../../../hooks/useAsyncMemo";
@@ -70,6 +72,8 @@ const SpaceSettingsVisibilityTab: React.FC<IProps> = ({ matrixClient: cli, space
         (e) => setGuestAccessEnabled(e.target.checked),
         [setGuestAccessEnabled],
     );
+    const allowAddresses = useSettingValue(UIFeature.RoomAddresses);
+    const allowHistoryBeforeJoining = useSettingValue(UIFeature.HistoryBeforeJoining);
     const [historyVisibility, setHistoryVisibility] = useLocalEcho<HistoryVisibility>(
         () =>
             space.currentState.getStateEvents(EventType.RoomHistoryVisibility, "")?.getContent()?.history_visibility ||
@@ -123,7 +127,7 @@ const SpaceSettingsVisibilityTab: React.FC<IProps> = ({ matrixClient: cli, space
     }
 
     let addressesSection: JSX.Element | undefined;
-    if (space.getJoinRule() === JoinRule.Public) {
+    if (space.getJoinRule() === JoinRule.Public && allowAddresses) {
         addressesSection = (
             <SettingsSection heading={_t("room_settings|visibility|alias_section")}>
                 <AliasSettings
@@ -163,24 +167,36 @@ const SpaceSettingsVisibilityTab: React.FC<IProps> = ({ matrixClient: cli, space
                         }}
                     >
                         {advancedSection}
-                        <SettingsToggleInput
-                            name="space-history-visibility"
-                            checked={historyVisibility === HistoryVisibility.WorldReadable}
-                            onChange={(evt): void => {
-                                setHistoryVisibility(
-                                    evt.target.checked ? HistoryVisibility.WorldReadable : HistoryVisibility.Shared,
-                                );
-                            }}
-                            helpMessage={_t("room_settings|visibility|history_visibility_anyone_space_description")}
-                            disabled={!canSetHistoryVisibility}
-                            disabledMessage={_t("room_settings|visibility|history_visibility_anyone_space_disabled")}
-                            label={_t("room_settings|visibility|history_visibility_anyone_space")}
-                        />
-                        <p>
-                            <strong>
-                                {_t("room_settings|visibility|history_visibility_anyone_space_recommendation")}
-                            </strong>
-                        </p>
+                        {/* Previewing a space is reading it before joining, which can be turned off (Convay
+                            tenancy, EW-07); still shown for a space that allows it already. */}
+                        {(allowHistoryBeforeJoining || historyVisibility === HistoryVisibility.WorldReadable) && (
+                            <>
+                                <SettingsToggleInput
+                                    name="space-history-visibility"
+                                    checked={historyVisibility === HistoryVisibility.WorldReadable}
+                                    onChange={(evt): void => {
+                                        setHistoryVisibility(
+                                            evt.target.checked
+                                                ? HistoryVisibility.WorldReadable
+                                                : HistoryVisibility.Shared,
+                                        );
+                                    }}
+                                    helpMessage={_t(
+                                        "room_settings|visibility|history_visibility_anyone_space_description",
+                                    )}
+                                    disabled={!canSetHistoryVisibility}
+                                    disabledMessage={_t(
+                                        "room_settings|visibility|history_visibility_anyone_space_disabled",
+                                    )}
+                                    label={_t("room_settings|visibility|history_visibility_anyone_space")}
+                                />
+                                <p>
+                                    <strong>
+                                        {_t("room_settings|visibility|history_visibility_anyone_space_recommendation")}
+                                    </strong>
+                                </p>
+                            </>
+                        )}
                     </Form.Root>
                 </SettingsFieldset>
 

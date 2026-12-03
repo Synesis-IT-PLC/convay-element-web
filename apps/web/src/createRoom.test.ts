@@ -43,6 +43,8 @@ import { ElementCallMemberEventType } from "./call-types";
 import DMRoomMap from "./utils/DMRoomMap";
 import { PreferredRoomVersions } from "./utils/PreferredRoomVersions";
 import SdkConfig from "./SdkConfig";
+import SettingsStore from "./settings/SettingsStore";
+import { UIFeature } from "./settings/UIFeature";
 import Modal from "./Modal";
 import ErrorDialog from "./components/views/dialogs/ErrorDialog";
 
@@ -425,6 +427,37 @@ describe("createRoom", () => {
                 ]),
             }),
         );
+    });
+
+    it("should not let guests join by default when guests are turned off", async () => {
+        SdkConfig.add({ disable_guests: true });
+        await createRoom(client, { createOpts: { preset: Preset.PrivateChat } });
+        const { initial_state: state } = vi.mocked(client.createRoom).mock.calls[0][0];
+        expect(state?.some((e) => e.type === "m.room.guest_access")).toBe(false);
+    });
+
+    it.each([
+        ["a DM", { dmUserId: "@bob:example.org" }],
+        ["a private room", { createOpts: { preset: Preset.PrivateChat } }],
+        [
+            "a private space",
+            { createOpts: { preset: Preset.PrivateChat }, historyVisibility: HistoryVisibility.Invited },
+        ],
+    ])("should give %s history from joining when history from before joining is turned off", async (_, opts) => {
+        const getValue = SettingsStore.getValue.bind(SettingsStore);
+        vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+            name === UIFeature.HistoryBeforeJoining ? false : getValue(name as any, ...rest)) as any);
+
+        await createRoom(client, opts);
+
+        expect(client.createRoom).toHaveBeenCalledWith(
+            expect.objectContaining({
+                initial_state: expect.arrayContaining([
+                    { type: "m.room.history_visibility", content: { history_visibility: "joined" } },
+                ]),
+            }),
+        );
+        vi.mocked(SettingsStore.getValue).mockRestore();
     });
 
     it("should respect an explicit history visibility override", async () => {

@@ -49,6 +49,8 @@ import { ElementCallMemberEventType } from "./call-types";
 import { htmlSerializeFromMdIfNeeded } from "./editor/serialize";
 import { SDKContextClass } from "./contexts/SDKContextClass.ts";
 import SdkConfig from "./SdkConfig";
+import SettingsStore from "./settings/SettingsStore";
+import { UIFeature } from "./settings/UIFeature";
 import { tenancyRefusalText } from "./utils/tenancy/refusals";
 
 // we define a number of interfaces which take their names from the js-sdk
@@ -130,7 +132,9 @@ export const DEFAULT_EVENTS_POWER_LEVEL = {
 export default async function createRoom(client: MatrixClient, opts: IOpts): Promise<string | null> {
     opts = opts || {};
     if (opts.spinner === undefined) opts.spinner = true;
-    if (opts.guestAccess === undefined) opts.guestAccess = true;
+    // No guest access by default where guests are turned off (Convay tenancy, EW-07): a server that refuses guests
+    // may also refuse a room that lets them join.
+    if (opts.guestAccess === undefined) opts.guestAccess = !SdkConfig.get("disable_guests");
     if (opts.encryption === undefined) opts.encryption = false;
     if (opts.stateEncryption === undefined) opts.stateEncryption = false;
 
@@ -315,6 +319,11 @@ export default async function createRoom(client: MatrixClient, opts: IOpts): Pro
         if (opts.dmUserId || !isPublicRoom) {
             historyVisibility = HistoryVisibility.Invited;
         }
+    }
+
+    // Where history from before joining is turned off (Convay tenancy, EW-07), members read from when they joined.
+    if (historyVisibility === HistoryVisibility.Invited && !SettingsStore.getValue(UIFeature.HistoryBeforeJoining)) {
+        historyVisibility = HistoryVisibility.Joined;
     }
 
     if (historyVisibility) {

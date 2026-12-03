@@ -208,13 +208,17 @@ const JoinRuleSettings: React.FC<JoinRuleSettingsProps> = ({
             checked:
                 joinRule === JoinRule.Invite || (joinRule === JoinRule.Restricted && !restrictedAllowRoomIds?.length),
         },
-        {
+    ];
+    // Not offered when public rooms are not allowed (Convay tenancy, EW-07); still shown, greyed out, for a room
+    // that is public already, so its setting can be seen.
+    if (allowPublicRooms || joinRule === JoinRule.Public) {
+        definitions.push({
             value: JoinRule.Public,
             label: withRecommendLabel(_t("room_settings|security|join_rule_public"), JoinRule.Public),
             description: <>{_t("room_settings|security|join_rule_public_description")}</>,
             disabled: disabled || !allowPublicRooms,
-        },
-    ];
+        });
+    }
 
     if (roomSupportsRestricted || preferredRestrictionVersion || joinRule === JoinRule.Restricted) {
         let description;

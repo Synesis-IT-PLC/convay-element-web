@@ -27,6 +27,7 @@ import { type RoomPowerLevelsEventContent } from "matrix-js-sdk/src/types";
 import SecurityRoomSettingsTab from "./SecurityRoomSettingsTab";
 import MatrixClientContext from "../../../../../contexts/MatrixClientContext";
 import SettingsStore from "../../../../../settings/SettingsStore";
+import { UIFeature } from "../../../../../settings/UIFeature";
 import { filterBoolean } from "../../../../../utils/arrays";
 
 describe("<SecurityRoomSettingsTab />", () => {
@@ -343,6 +344,77 @@ describe("<SecurityRoomSettingsTab />", () => {
             getComponent(room);
 
             expect(screen.queryByText("Who can read history")).not.toBeInTheDocument();
+        });
+
+        describe("when history from before joining is turned off", () => {
+            beforeEach(() => {
+                const getValue = SettingsStore.getValue.bind(SettingsStore);
+                vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                    name === UIFeature.HistoryBeforeJoining ? false : getValue(name as any, ...rest)) as any);
+            });
+
+            it("offers members since joining and full history only", () => {
+                const room = new Room(roomId, client, userId);
+                setRoomStateEvents(room, JoinRule.Invite);
+
+                getComponent(room);
+
+                const historyValues: string[] = Object.values(HistoryVisibility);
+                const radios = screen
+                    .getAllByRole("radio")
+                    .filter((r) => historyValues.includes((r as HTMLInputElement).value));
+                expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual([
+                    HistoryVisibility.Joined,
+                    HistoryVisibility.Shared,
+                ]);
+                expect(screen.getByLabelText("Members since joining")).toBeInTheDocument();
+                expect(screen.queryByLabelText("Members since invited")).not.toBeInTheDocument();
+            });
+
+            it("sets history visibility to joined", () => {
+                const room = new Room(roomId, client, userId);
+                setRoomStateEvents(room, JoinRule.Invite);
+
+                getComponent(room);
+                fireEvent.click(screen.getByLabelText("Members since joining"));
+
+                expect(client.sendStateEvent).toHaveBeenCalledWith(
+                    room.roomId,
+                    EventType.RoomHistoryVisibility,
+                    { history_visibility: HistoryVisibility.Joined },
+                    "",
+                );
+            });
+
+            it("shows joined as members since joining", () => {
+                const room = new Room(roomId, client, userId);
+                setRoomStateEvents(room, JoinRule.Invite, undefined, HistoryVisibility.Joined);
+
+                getComponent(room);
+
+                expect(screen.getByLabelText("Members since joining")).toBeChecked();
+            });
+
+            it.each([
+                [HistoryVisibility.Invited, "Members since invited"],
+                [HistoryVisibility.WorldReadable, "Anyone (history is public)"],
+            ])("still shows %s for a room that has it already", (history, label) => {
+                const room = new Room(roomId, client, userId);
+                setRoomStateEvents(room, JoinRule.Public, undefined, history);
+
+                getComponent(room);
+
+                expect(screen.getByLabelText(label)).toBeChecked();
+            });
+
+            it("does not offer anyone for a public room", () => {
+                const room = new Room(roomId, client, userId);
+                setRoomStateEvents(room, JoinRule.Public);
+
+                getComponent(room);
+
+                expect(screen.queryByLabelText("Anyone (history is public)")).not.toBeInTheDocument();
+            });
         });
 
         it("uses shared as default history visibility when no state event found", () => {

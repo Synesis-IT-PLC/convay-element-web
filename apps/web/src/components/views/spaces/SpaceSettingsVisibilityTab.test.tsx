@@ -31,6 +31,8 @@ import {
 
 import _SpaceSettingsVisibilityTab from "./SpaceSettingsVisibilityTab";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
+import SettingsStore from "../../../settings/SettingsStore";
+import { UIFeature } from "../../../settings/UIFeature";
 
 const SpaceSettingsVisibilityTab = wrapInMatrixClientContext(_SpaceSettingsVisibilityTab);
 
@@ -260,6 +262,52 @@ describe("<SpaceSettingsVisibilityTab />", () => {
                 getByLabelText("Publish this room to the public in matrix.org's room directory?"),
             ).toBeInTheDocument();
             expect(asFragment()).toMatchSnapshot();
+        });
+    });
+
+    describe("when room addresses and history from before joining are turned off", () => {
+        beforeEach(() => {
+            const getValue = SettingsStore.getValue.bind(SettingsStore);
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                name === UIFeature.RoomAddresses || name === UIFeature.HistoryBeforeJoining
+                    ? false
+                    : getValue(name as any, ...rest)) as any);
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it("does not render the addresses section for a public space", () => {
+            const space = makeMockSpace(mockMatrixClient, JoinRule.Public);
+            const { queryByTestId } = getComponent({ space });
+
+            expect(queryByTestId("published-address-fieldset")).toBeFalsy();
+            expect(queryByTestId("local-address-fieldset")).toBeFalsy();
+        });
+
+        it("does not offer to preview the space", () => {
+            const space = makeMockSpace(
+                mockMatrixClient,
+                JoinRule.Invite,
+                GuestAccess.Forbidden,
+                HistoryVisibility.Shared,
+            );
+            const { queryByLabelText } = getComponent({ space });
+
+            expect(queryByLabelText("Preview space")).toBeNull();
+        });
+
+        it("still shows the preview toggle for a space that allows it already", () => {
+            const space = makeMockSpace(
+                mockMatrixClient,
+                JoinRule.Invite,
+                GuestAccess.Forbidden,
+                HistoryVisibility.WorldReadable,
+            );
+            const component = getComponent({ space });
+
+            expect(getHistoryVisibilityToggle(component)).toBeChecked();
         });
     });
 });

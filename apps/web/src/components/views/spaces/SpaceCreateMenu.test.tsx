@@ -32,6 +32,8 @@ import * as createRoomModule from "../../../createRoom";
 import SpaceCreateMenu, { createSpace } from "./SpaceCreateMenu";
 import { UIFeature } from "../../../settings/UIFeature";
 import SettingsStore from "../../../settings/SettingsStore";
+import Modal from "../../../Modal";
+import ErrorDialog from "../dialogs/ErrorDialog";
 
 describe("<SpaceCreateMenu />", () => {
     let client: MockedObject<MatrixClient>;
@@ -141,6 +143,52 @@ describe("<SpaceCreateMenu />", () => {
             topic: "A description",
             visibility: "private",
         });
+    });
+
+    it("should say why the organization refused a new space, and let the person try again", async () => {
+        const createDialog = vi.spyOn(Modal, "createDialog").mockReturnValue({
+            close: vi.fn(),
+            finished: Promise.resolve([]),
+        } as any);
+        client.createRoom.mockRejectedValue(
+            new MatrixError(
+                {
+                    "errcode": "M_FORBIDDEN",
+                    "error": "server text",
+                    "com.convay.error": "CONVAY_ROOM_SETTING_NOT_ALLOWED",
+                },
+                403,
+            ),
+        );
+        const onFinished = vi.fn();
+        const { getByText, getByLabelText, getByRole } = render(
+            <SpaceCreateMenu onFinished={onFinished} />,
+            withClientContextRenderOptions(client),
+        );
+        await userEvent.click(getByText("Private"));
+        await userEvent.type(getByLabelText("Name"), "My Name");
+        await userEvent.click(getByText("Create"));
+
+        expect(onFinished).not.toHaveBeenCalled();
+        expect(createDialog).toHaveBeenCalledWith(ErrorDialog, {
+            title: "Failed to create space",
+            description: "Your organization only allows rooms that their members alone can find, read and join",
+        });
+        expect(getByRole("button", { name: "Create" })).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("should not ask for an address when room addresses are turned off", async () => {
+        const realGetValue = SettingsStore.getValue;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) => {
+            if (name === UIFeature.RoomAddresses) return false;
+            return realGetValue(name, roomId);
+        });
+        const { getByText, queryByLabelText } = render(
+            <SpaceCreateMenu onFinished={vi.fn()} />,
+            withClientContextRenderOptions(client),
+        );
+        await userEvent.click(getByText("Public"));
+        expect(queryByLabelText("Address")).toBeNull();
     });
 
     it("should pass name and topic at the top level when creating a space", async () => {

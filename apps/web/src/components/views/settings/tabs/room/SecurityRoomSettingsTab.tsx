@@ -210,6 +210,7 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
             .catch((e) => {
                 logger.error(e);
                 this.setState({ guestAccess: beforeGuestAccess });
+                this.showRefusal(e, _t("room_settings|security|error_guest_access_change_title"));
             });
     };
 
@@ -242,8 +243,18 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
             .catch((e) => {
                 logger.error(e);
                 this.setState({ history: beforeHistory });
+                this.showRefusal(e, _t("error|update_history_visibility"));
             });
     };
+
+    /**
+     * Say why the organization refused a change (Convay tenancy, EW-06). Other failures are still only logged and
+     * undone, as before.
+     */
+    private showRefusal(error: unknown, title: string): void {
+        const refusal = tenancyRefusalText(error, "room");
+        if (refusal) Modal.createDialog(ErrorDialog, { title, description: refusal });
+    }
 
     private updateBlacklistDevicesFlag = (checked: boolean): void => {
         this.props.room.setBlacklistUnverifiedDevices(checked);

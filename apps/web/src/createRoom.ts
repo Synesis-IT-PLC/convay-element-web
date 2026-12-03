@@ -132,9 +132,7 @@ export const DEFAULT_EVENTS_POWER_LEVEL = {
 export default async function createRoom(client: MatrixClient, opts: IOpts): Promise<string | null> {
     opts = opts || {};
     if (opts.spinner === undefined) opts.spinner = true;
-    // No guest access by default where guests are turned off (Convay tenancy, EW-07): a server that refuses guests
-    // may also refuse a room that lets them join.
-    if (opts.guestAccess === undefined) opts.guestAccess = !SdkConfig.get("disable_guests");
+    if (opts.guestAccess === undefined) opts.guestAccess = true;
     if (opts.encryption === undefined) opts.encryption = false;
     if (opts.stateEncryption === undefined) opts.stateEncryption = false;
 
@@ -321,9 +319,11 @@ export default async function createRoom(client: MatrixClient, opts: IOpts): Pro
         }
     }
 
-    // Where history from before joining is turned off (Convay tenancy, EW-07), members read from when they joined.
+    // Where history from before joining is turned off (Convay tenancy, EW-07), members read the full history once
+    // they join. Not "joined": a new DM invites the other person only when the first message is sent, so under
+    // "joined" they would never see it.
     if (historyVisibility === HistoryVisibility.Invited && !SettingsStore.getValue(UIFeature.HistoryBeforeJoining)) {
-        historyVisibility = HistoryVisibility.Joined;
+        historyVisibility = HistoryVisibility.Shared;
     }
 
     if (historyVisibility) {

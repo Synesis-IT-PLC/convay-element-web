@@ -469,6 +469,61 @@ describe("<SecurityRoomSettingsTab />", () => {
             );
         });
 
+        it("says why the organization refused a history visibility change", async () => {
+            const room = new Room(roomId, client, userId);
+            client.sendStateEvent.mockRejectedValue(
+                new MatrixError(
+                    {
+                        "errcode": "M_FORBIDDEN",
+                        "error": "server text",
+                        "com.convay.error": "CONVAY_ROOM_SETTING_NOT_ALLOWED",
+                    },
+                    403,
+                ),
+            );
+            vi.spyOn(logger, "error").mockImplementation(() => {});
+
+            getComponent(room);
+            fireEvent.click(screen.getByDisplayValue(HistoryVisibility.Invited));
+            await flushPromises();
+
+            const dialog = await screen.findByRole("dialog");
+            expect(within(dialog).getByText("Failed to change history visibility")).toBeInTheDocument();
+            expect(
+                within(dialog).getByText(
+                    "Your organization only allows rooms that their members alone can find, read and join",
+                ),
+            ).toBeInTheDocument();
+            expect(screen.getByDisplayValue(HistoryVisibility.Shared)).toBeChecked();
+            fireEvent.click(within(dialog).getByText("OK"));
+        });
+
+        it("says why the organization refused a guest access change", async () => {
+            const room = new Room(roomId, client, userId);
+            setRoomStateEvents(room, JoinRule.Public);
+            client.sendStateEvent.mockRejectedValue(
+                new MatrixError(
+                    {
+                        "errcode": "M_FORBIDDEN",
+                        "error": "server text",
+                        "com.convay.error": "CONVAY_ROOM_SETTING_NOT_ALLOWED",
+                    },
+                    403,
+                ),
+            );
+            vi.spyOn(logger, "error").mockImplementation(() => {});
+
+            getComponent(room);
+            fireEvent.click(screen.getByText("Show advanced"));
+            fireEvent.click(screen.getByLabelText("Enable guest access"));
+            await flushPromises();
+
+            const dialog = await screen.findByRole("dialog");
+            expect(within(dialog).getByText("Failed to change guest access")).toBeInTheDocument();
+            expect(screen.getByLabelText("Enable guest access")).not.toBeChecked();
+            fireEvent.click(within(dialog).getByText("OK"));
+        });
+
         it("handles error when updating history visibility", async () => {
             const room = new Room(roomId, client, userId);
             client.sendStateEvent.mockRejectedValue("oups");

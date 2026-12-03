@@ -32,6 +32,7 @@ import { _t, UserFriendlyError } from "../languageHandler";
 import { getCachedRoomIdForAlias, storeRoomAliasInCache } from "../RoomAliasCache";
 import { Action } from "../dispatcher/actions";
 import { retry } from "../utils/promise";
+import { tenancyRefusalText } from "../utils/tenancy/refusals";
 import { TimelineRenderingType } from "../contexts/RoomContext";
 import { type ViewRoomPayload } from "../dispatcher/payloads/ViewRoomPayload";
 import DMRoomMap from "../utils/DMRoomMap";
@@ -620,7 +621,12 @@ export class RoomViewStore extends EventEmitter {
 
     public showJoinRoomError(err: unknown, roomId: string | null): void {
         let description: ReactNode = err instanceof Error && err.message ? err.message : JSON.stringify(err);
-        if (err instanceof MatrixError === false) {
+        const refusal = tenancyRefusalText(err, "room");
+        if (refusal) {
+            // Convay tenancy (EW-06): the organization refused the join; the
+            // server's own text is not translated.
+            description = refusal;
+        } else if (err instanceof MatrixError === false) {
             // This isn't a MatrixError so just show the error verbatim.
         } else if (err.name === "ConnectionError") {
             description = _t("room|error_join_connection");

@@ -1387,9 +1387,6 @@
         "error_find_user_title": "Failed to find the following users",
         "error_forbidden": "Not accepting invites",
         "error_invite": "We couldn't invite those users. Please check the users you want to invite and try again.",
-        "error_no_organization": "You are not a member of an organization, so you cannot invite people or start chats",
-        "error_not_in_organization": "This person is not in your organization, or the user ID does not exist",
-        "error_organization_unavailable": "Your organization could not be checked. Please try again later",
         "error_permissions_room": "You do not have permission to invite people to this room",
         "error_permissions_space": "You do not have permission to invite people to this space",
         "error_profile_undisclosed": "User may or may not exist",
@@ -3281,6 +3278,16 @@
     "stickers": {
         "empty": "You don't currently have any stickerpacks enabled",
         "empty_add_prompt": "Add some now"
+    },
+    "tenancy_refusal": {
+        "no_organization": "You are not a member of an organization yet. Ask your organization's admin to add you",
+        "not_in_organization_person": "This person is not in your organization, or the user ID does not exist",
+        "not_in_organization_room": "This room is not in your organization, or it does not exist",
+        "organization_not_held": "You are not a member of the organization this room would belong to",
+        "room_setting_not_allowed": "Your organization only allows rooms that their members alone can find, read and join",
+        "third_party_invite_not_allowed": "Invitations by email address or phone number are not allowed",
+        "unavailable": "Your organization could not be checked. Please try again later",
+        "upgrade_not_allowed": "This upgrade would take the room out of your organization, or carry over its room directory listing or address"
     },
     "terms": {
         "column_document": "Document",

@@ -627,6 +627,32 @@ describe("RoomViewStore", function () {
         expect(vi.mocked(Modal).createDialog.mock.calls[0][1]).toMatchSnapshot();
     });
 
+    it("should say the room is not in the organization when the organization refuses the join (Convay tenancy)", () => {
+        const error = new MatrixError(
+            {
+                "errcode": "M_FORBIDDEN",
+                "error": "You are not allowed to join this room",
+                "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+            },
+            403,
+        );
+        roomViewStore.showJoinRoomError(error, roomId);
+
+        expect(vi.mocked(Modal).createDialog).toHaveBeenCalledWith(ErrorDialog, {
+            title: "Failed to join",
+            description: "This room is not in your organization, or it does not exist",
+        });
+    });
+
+    it("should show the server's text for a join refused without a tenancy reason", () => {
+        const error = new MatrixError({ errcode: "M_FORBIDDEN", error: "You are not invited to this room." }, 403);
+        roomViewStore.showJoinRoomError(error, roomId);
+
+        expect(vi.mocked(Modal).createDialog.mock.calls[0][1]).toEqual(
+            expect.objectContaining({ description: expect.stringContaining("You are not invited to this room.") }),
+        );
+    });
+
     it("clears the unread flag when viewing a room", async () => {
         room.getAccountData.mockReturnValue(
             mkEvent({ type: "m.marked_unread", user: "@anyone:example.org", content: { unread: true }, event: true }),

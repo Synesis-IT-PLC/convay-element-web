@@ -12,7 +12,15 @@ import React from "react";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "test-utils-rtl";
 import { clearAllModals, flushPromises, stubClient } from "test-utils";
-import { EventType, GuestAccess, HistoryVisibility, JoinRule, MatrixEvent, Room } from "matrix-js-sdk/src/matrix";
+import {
+    EventType,
+    GuestAccess,
+    HistoryVisibility,
+    JoinRule,
+    MatrixError,
+    MatrixEvent,
+    Room,
+} from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 import { type RoomPowerLevelsEventContent } from "matrix-js-sdk/src/types";
 
@@ -223,6 +231,34 @@ describe("<SecurityRoomSettingsTab />", () => {
 
             expect(dialog).toMatchSnapshot();
 
+            fireEvent.click(within(dialog).getByText("OK"));
+        });
+
+        it("explains a join rule change refused by the organization", async () => {
+            const room = new Room(roomId, client, userId);
+            client.sendStateEvent.mockRejectedValue(
+                new MatrixError(
+                    {
+                        "errcode": "M_FORBIDDEN",
+                        "error": "server text",
+                        "com.convay.error": "CONVAY_ROOM_SETTING_NOT_ALLOWED",
+                    },
+                    403,
+                ),
+            );
+            setRoomStateEvents(room, JoinRule.Invite);
+
+            getComponent(room);
+            fireEvent.click(screen.getByLabelText("Anyone"));
+            await flushPromises();
+
+            const dialog = await screen.findByRole("dialog");
+            expect(
+                within(dialog).getByText(
+                    "Your organization only allows rooms that their members alone can find, read and join",
+                ),
+            ).toBeInTheDocument();
+            expect(within(dialog).queryByText("server text")).toBeNull();
             fireEvent.click(within(dialog).getByText("OK"));
         });
 

@@ -17,6 +17,7 @@ import ErrorDialog from "../components/views/dialogs/ErrorDialog";
 import Spinner from "../components/views/elements/Spinner";
 import MultiInviter, { type MultiInviterOptions } from "./MultiInviter";
 import { SDKContextClass } from "../contexts/SDKContextClass.ts";
+import { tenancyRefusalText } from "./tenancy/refusals";
 
 export interface RoomUpgradeProgress {
     roomUpgraded: boolean;
@@ -99,7 +100,8 @@ export async function upgradeRoom(
 
         Modal.createDialog(ErrorDialog, {
             title: _t("room|upgrade_error_title"),
-            description: _t("room|upgrade_error_description"),
+            // Convay tenancy (EW-06): say why when the organization refused.
+            description: tenancyRefusalText(e, "room") ?? _t("room|upgrade_error_description"),
         });
         throw e;
     }

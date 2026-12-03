@@ -43,6 +43,7 @@ import SdkConfig from "../../../../../SdkConfig";
 import { shouldForceDisableEncryption } from "../../../../../utils/crypto/shouldForceDisableEncryption";
 import { Caption } from "../../../typography/Caption";
 import { MEGOLM_ENCRYPTION_ALGORITHM } from "../../../../../utils/crypto";
+import { tenancyRefusalText } from "../../../../../utils/tenancy/refusals";
 
 interface IProps {
     room: Room;
@@ -319,7 +320,11 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
     private onJoinRuleChangeError = (error: Error): void => {
         Modal.createDialog(ErrorDialog, {
             title: _t("room_settings|security|error_join_rule_change_title"),
-            description: error.message ?? _t("room_settings|security|error_join_rule_change_unknown"),
+            // Convay tenancy (EW-06): a plain message, not the server's text, when the organization refused.
+            description:
+                tenancyRefusalText(error, "room") ??
+                error.message ??
+                _t("room_settings|security|error_join_rule_change_unknown"),
         });
     };
 

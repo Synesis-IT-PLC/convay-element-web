@@ -16,6 +16,7 @@ import BaseDialog from "./BaseDialog";
 import ErrorDialog from "./ErrorDialog";
 import DialogButtons from "../elements/DialogButtons";
 import Spinner from "../elements/Spinner";
+import { tenancyRefusalText } from "../../../utils/tenancy/refusals";
 
 interface IProps {
     room: Room;
@@ -52,7 +53,11 @@ export default class RoomUpgradeDialog extends React.Component<IProps, IState> {
             .catch((err) => {
                 Modal.createDialog(ErrorDialog, {
                     title: _t("room_settings|advanced|error_upgrade_title"),
-                    description: err?.message ?? _t("room_settings|advanced|error_upgrade_description"),
+                    // Convay tenancy (EW-06): a plain message when the organization refused.
+                    description:
+                        tenancyRefusalText(err, "room") ??
+                        err?.message ??
+                        _t("room_settings|advanced|error_upgrade_description"),
                 });
             })
             .finally(() => {

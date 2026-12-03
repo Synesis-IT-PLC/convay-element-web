@@ -357,9 +357,18 @@ describe("<JoinRuleSettings />", () => {
             expect(getPublicRadio()).toBeEnabled();
         });
 
-        it("should disable the public option when creating public rooms is not allowed", () => {
+        it("should not offer the public option when creating public rooms is not allowed", () => {
             vi.spyOn(SettingsStore, "getValue").mockReturnValue(false);
             getComponent();
+            expect(screen.queryByRole("radio", { name: "Anyone" })).not.toBeInTheDocument();
+        });
+
+        it("should show the public option, disabled, for a public room when public rooms are not allowed", () => {
+            vi.spyOn(SettingsStore, "getValue").mockReturnValue(false);
+            const room = new Room(roomId, client, userId);
+            setRoomStateEvents(room, PreferredRoomVersions.KnockRooms, JoinRule.Public);
+            getComponent({ room });
+            expect(getPublicRadio()).toBeChecked();
             expect(getPublicRadio()).toBeDisabled();
         });
 
@@ -373,14 +382,14 @@ describe("<JoinRuleSettings />", () => {
             expect(getPublicRadio()).toBeEnabled();
         });
 
-        it("should disable the public option for spaces when creating public spaces is not allowed", () => {
+        it("should not offer the public option for spaces when creating public spaces is not allowed", () => {
             vi.spyOn(SettingsStore, "getValue").mockImplementation(
                 (setting) => setting === UIFeature.AllowCreatingPublicRooms,
             );
             const room = new Room(roomId, client, userId);
             vi.spyOn(room, "isSpaceRoom").mockReturnValue(true);
             getComponent({ room });
-            expect(getPublicRadio()).toBeDisabled();
+            expect(screen.queryByRole("radio", { name: "Anyone" })).not.toBeInTheDocument();
         });
     });
 

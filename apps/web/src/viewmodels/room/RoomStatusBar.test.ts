@@ -171,7 +171,7 @@ describe("RoomStatusBarViewModel", () => {
             tearDownAfterTest(vm);
             expect(vm.getSnapshot()).toEqual({
                 state: RoomStatusBarState.LocalRoomFailed,
-                description: "This person is not in your organization, or the user ID does not exist.",
+                description: "This person is not in your organization, or the user ID does not exist",
             });
         });
         it("should clear the reason when room creation is retried", () => {

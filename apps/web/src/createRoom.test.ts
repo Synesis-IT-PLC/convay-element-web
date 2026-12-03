@@ -405,7 +405,7 @@ describe("createRoom", () => {
 
         expect(spy).toHaveBeenCalledWith(ErrorDialog, {
             title: "Failure to create room",
-            description: "This person is not in your organization, or the user ID does not exist.",
+            description: "This person is not in your organization, or the user ID does not exist",
         });
     });
 

@@ -16,12 +16,12 @@ function refusal(code: unknown): MatrixError {
 
 describe("inviteRefusalText", () => {
     it.each([
-        ["CONVAY_NOT_IN_ORGANIZATION", "This person is not in your organization, or the user ID does not exist."],
+        ["CONVAY_NOT_IN_ORGANIZATION", "This person is not in your organization, or the user ID does not exist"],
         [
             "CONVAY_NO_ORGANIZATION",
-            "You are not a member of an organization, so you cannot invite people or start chats.",
+            "You are not a member of an organization, so you cannot invite people or start chats",
         ],
-        ["CONVAY_UNAVAILABLE", "Your organization could not be checked. Please try again later."],
+        ["CONVAY_UNAVAILABLE", "Your organization could not be checked. Please try again later"],
     ])("translates %s", (code, text) => {
         expect(inviteRefusalText(refusal(code))).toBe(text);
     });

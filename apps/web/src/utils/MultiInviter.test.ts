@@ -373,7 +373,7 @@ describe("MultiInviter", () => {
             await inviter.invite([MXID1, MXID2]);
 
             expect(inviter.getErrorText(MXID1)).toBe(
-                "This person is not in your organization, or the user ID does not exist.",
+                "This person is not in your organization, or the user ID does not exist",
             );
             expect(inviter.fatal).toBe(false);
             expect(client.invite).toHaveBeenCalledWith(ROOMID, MXID2, { shareEncryptedHistory: true });

@@ -116,6 +116,11 @@ test.describe("Organization switch", () => {
         // credentials into storage on every load of the first one.
         const newTab = await page.context().newPage();
         await newTab.goto("/");
+        // Element runs in one tab at a time, and may ask to take over from the first.
+        const takeOver = newTab.getByRole("button", { name: "Continue" });
+        const roomList = newTab.getByRole("navigation", { name: "Room list" });
+        await expect(takeOver.or(roomList)).toBeVisible();
+        if (await takeOver.isVisible()) await takeOver.click();
         await bashirSeesNothingOfAlex(newTab, organizations.outsider, previous);
     });
 

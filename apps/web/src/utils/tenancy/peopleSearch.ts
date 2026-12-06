@@ -38,7 +38,8 @@ export function moduleSearchTerm(term: string): string {
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, MAX_TERM_WORDS);
-    return words.join(" ").slice(0, MAX_TERM_LENGTH).trim();
+    // Cut by characters, as the module counts them: a cut by UTF-16 units could split an emoji into a lone surrogate.
+    return Array.from(words.join(" ")).slice(0, MAX_TERM_LENGTH).join("").trim();
 }
 
 /**

@@ -712,7 +712,12 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     { from: "vector-icons/**", context: path.resolve(__dirname, "res") },
                     { from: "decoder-ring/**", context: path.resolve(__dirname, "res") },
                     { from: "media/**", context: path.resolve(__dirname, "res/") },
-                    { from: "config.json", noErrorOnMissing: true },
+                    // Convay (EW-11): the build carries the deployment's one config. A local config.json, kept out of
+                    // version control, takes its place for development.
+                    {
+                        from: fs.existsSync(path.join(__dirname, "config.json")) ? "config.json" : "convay/config.json",
+                        to: "config.json",
+                    },
                     // Element Call embedded widget
                     {
                         from: "**",

@@ -63,10 +63,10 @@
     },
     "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx",
     "jwt_validate_url": "https://convay.com/services/organizationsettings/v1/authenticate/by-token",
-    "jwt_failure_redirect_url": "https://convay.com",
+    "jwt_failure_redirect_url": "",
     "login_api": "https://convay.com/services/organizationsettings/v1/authenticate",
-    "auth_pages_redirect_url": "https://convay.com",
-    "logout_redirect_url": "https://convay.com",
+    "auth_pages_redirect_url": "",
+    "logout_redirect_url": "",
     "branding_api_base_url": "https://convay.com/services/dashboard/api",
     "file_service_base_url": "https://convay.com/services/file-service/file"
 }

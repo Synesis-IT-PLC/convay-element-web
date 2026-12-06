@@ -11,3 +11,21 @@
 - **Tenancy switches.** `src/utils/tenancy/deploymentConfig.test.ts` checks that what tenancy does not allow stays
   off. The e2e tests in `playwright/e2e/tenancy` run with this file's setting defaults.
 - **Local development.** A `config.json` in `apps/web` (not committed) takes the place of this one.
+
+## Browser protections (S-19)
+
+`caddy/element-headers.caddy` sets the Element host's headers: a content security policy on the app's page that
+lets it load and send nothing except to the homeserver, transport security, referrer policy and framing. It is
+imported inside Element's site block in `/etc/caddy/Caddyfile`, in place of a hand-written `header { ... }` block:
+
+```
+import /etc/caddy/convay-element-headers.caddy https://matrix-v1-166.convay.com Content-Security-Policy-Report-Only 86400
+```
+
+Try the policy with `Content-Security-Policy-Report-Only` and a one-day HSTS max-age first: the browser console then
+reports what the policy would block without blocking it. Once nothing is reported, switch to
+`Content-Security-Policy` and `31536000`. The tenancy e2e tests run with this policy enforced and fail on any
+violation.
+
+The policy blocks content from anywhere but the homeserver, so a widget or an image from another site does not
+load. A new source the app needs is added to the snippet, and the tests rerun.

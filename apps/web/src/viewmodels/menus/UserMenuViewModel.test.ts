@@ -7,7 +7,7 @@
 
 // @vitest-environment happy-dom
 
-import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { MatrixError, type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { vi, describe, it, expect, beforeEach, afterEach, type MockedObject } from "vitest";
 import { waitFor } from "test-utils-rtl";
 import {
@@ -27,6 +27,7 @@ import { UserTab } from "../../components/views/dialogs/UserTab";
 import Modal from "../../Modal";
 import FeedbackDialog from "../../components/views/dialogs/FeedbackDialog";
 import { type OwnProfileStore } from "../../stores/OwnProfileStore";
+import { ORGANIZATION_STORAGE_KEY } from "../../utils/tenancy/organization";
 
 describe("UserMenuViewModel", () => {
     let dispatcher: MatrixDispatcher;
@@ -238,5 +239,106 @@ describe("UserMenuViewModel", () => {
                 action: "start_login",
             }),
         );
+    });
+    describe("the user's organization (Convay tenancy, EW-09)", () => {
+        let authedRequest: ReturnType<typeof vi.fn>;
+        const memberships = (...list: Array<{ name: string | null; role?: string; tenant_status?: string }>) => ({
+            user_id: "@user:example.org",
+            memberships: list.map((m, i) => ({
+                tenant_id: `org-${i}`,
+                name: m.name,
+                role: m.role ?? "member",
+                tenant_status: m.tenant_status ?? "active",
+            })),
+        });
+
+        beforeEach(() => {
+            authedRequest = vi.fn();
+            // The mocked client has no HTTP API; the organization is the only request made through it here.
+            (client as unknown as { http: unknown }).http = { authedRequest };
+            window.localStorage.removeItem(ORGANIZATION_STORAGE_KEY);
+        });
+
+        it("shows the name of the organization the user is a member of", async () => {
+            authedRequest.mockResolvedValue(
+                memberships({ name: "Guest Org", role: "guest" }, { name: "Alpha Ltd" }, { name: "Other" }),
+            );
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+
+            await waitFor(() => expect(vm.getSnapshot().organizationName).toEqual("Alpha Ltd"));
+            expect(authedRequest.mock.calls[0][1]).toEqual("/memberships");
+        });
+
+        it("shows it at once on the next page load, from storage", async () => {
+            authedRequest.mockResolvedValue(memberships({ name: "Alpha Ltd" }));
+            const first = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(first);
+            await waitFor(() => expect(first.getSnapshot().organizationName).toEqual("Alpha Ltd"));
+
+            authedRequest.mockReturnValue(new Promise(() => {}));
+            const next = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(next);
+            expect(next.getSnapshot().organizationName).toEqual("Alpha Ltd");
+        });
+
+        it("does not show an organization stored for another user", () => {
+            window.localStorage.setItem(
+                ORGANIZATION_STORAGE_KEY,
+                JSON.stringify({ userId: "@someone-else:example.org", id: "org-x", name: "Not yours" }),
+            );
+            authedRequest.mockReturnValue(new Promise(() => {}));
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+
+            expect(vm.getSnapshot().organizationName).toBeUndefined();
+        });
+
+        it.each([
+            ["no membership", memberships()],
+            ["only a guest membership", memberships({ name: "Guest Org", role: "guest" })],
+            ["a suspended organization", memberships({ name: "Alpha Ltd", tenant_status: "suspended" })],
+            ["an organization with no name yet", memberships({ name: null })],
+        ])("shows no organization for %s", async (_, response) => {
+            authedRequest.mockResolvedValue(response);
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+
+            await waitFor(() => expect(authedRequest).toHaveBeenCalled());
+            await Promise.resolve();
+            expect(vm.getSnapshot().organizationName).toBeUndefined();
+        });
+
+        it("shows a new name when the menu is opened again", async () => {
+            authedRequest.mockResolvedValue(memberships({ name: "Alpha Ltd" }));
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+            await waitFor(() => expect(vm.getSnapshot().organizationName).toEqual("Alpha Ltd"));
+
+            authedRequest.mockResolvedValue(memberships({ name: "Alpha Trading Ltd" }));
+            vm.setOpen(true);
+            await waitFor(() => expect(vm.getSnapshot().organizationName).toEqual("Alpha Trading Ltd"));
+        });
+
+        it("keeps the stored organization on a server without the module", async () => {
+            authedRequest.mockResolvedValueOnce(memberships({ name: "Alpha Ltd" }));
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+            await waitFor(() => expect(vm.getSnapshot().organizationName).toEqual("Alpha Ltd"));
+
+            authedRequest.mockRejectedValue(new MatrixError({ errcode: "M_UNRECOGNIZED" }, 404));
+            vm.setOpen(true);
+            await waitFor(() => expect(authedRequest).toHaveBeenCalledTimes(2));
+            await Promise.resolve();
+            expect(vm.getSnapshot().organizationName).toEqual("Alpha Ltd");
+        });
+
+        it("does not ask for a guest", () => {
+            client.isGuest.mockReturnValue(true);
+            const vm = new UserMenuViewModel({ ownProfileStore: mockOwnProfileStore }, dispatcher, client, true);
+            tearDownAfterTest(vm);
+
+            expect(authedRequest).not.toHaveBeenCalled();
+        });
     });
 });

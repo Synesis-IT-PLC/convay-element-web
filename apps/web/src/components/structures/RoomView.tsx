@@ -93,6 +93,7 @@ import { showToast as showNotificationsToast } from "../../toasts/DesktopNotific
 import { WidgetLayoutStore } from "../../stores/widgets/WidgetLayoutStore";
 import { getKeyBindingsManager } from "../../KeyBindingsManager";
 import { objectHasDiff } from "../../utils/objects";
+import { roomUnavailableText } from "../../utils/tenancy/roomLinks";
 import SpaceRoomView from "./SpaceRoomView";
 import { type IOpts } from "../../createRoom";
 import EditorStateTransfer from "../../utils/EditorStateTransfer";
@@ -294,6 +295,10 @@ export interface IRoomState {
      * See https://spec.matrix.org/latest/client-server-api/#room-summaries
      */
     roomSummary?: RoomSummary;
+    /**
+     * Convay tenancy (EW-08): why a room opened by link may not be joined, when the server says so.
+     */
+    unavailableText?: string;
     promptAskToJoin: boolean;
 }
 
@@ -914,8 +919,11 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         // covers it - because the js-sdk peeking API will clobber our historical room, making it
         // impossible to indicate a newly joined room.
 
-        this.setState({ peekAndSummaryLoading: true });
+        this.setState({ peekAndSummaryLoading: true, unavailableText: undefined });
 
+        // Convay tenancy (EW-08): ask alongside the summary whether this room may be joined at all,
+        // so a room of another organization says so instead of offering to join.
+        const unavailable = roomUnavailableText(client, roomId);
         let roomSummary: RoomSummary | undefined;
         try {
             logger.info(`Attempting to get the room summary of ${roomId}`);
@@ -923,6 +931,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         } catch (err) {
             logger.warn(`Failed to get the room summary of ${roomId}`, err);
         }
+        const unavailableText = await unavailable;
 
         // Room changed while we were fetching the summary, so ignore it.
         if (this.unmounted || this.state.roomId !== roomId) return;
@@ -930,8 +939,8 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         this.roomViewStore.setRoomSummary(roomId, roomSummary);
 
         const alreadyJoined = roomSummary?.membership === KnownMembership.Join;
-        if (!shouldPeek || !(roomSummary?.world_readable || alreadyJoined)) {
-            this.setState({ roomSummary, peekAndSummaryLoading: false, isPeeking: false });
+        if (!shouldPeek || unavailableText || !(roomSummary?.world_readable || alreadyJoined)) {
+            this.setState({ roomSummary, unavailableText, peekAndSummaryLoading: false, isPeeking: false });
             return;
         }
 
@@ -2295,6 +2304,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                                 promptAskToJoin={this.canAskToJoin || this.state.promptAskToJoin}
                                 onSubmitAskToJoin={this.onSubmitAskToJoin}
                                 onCancelAskToJoin={this.onCancelAskToJoin}
+                                unavailableText={this.state.unavailableText}
                             />
                         </ErrorBoundary>
                     </div>

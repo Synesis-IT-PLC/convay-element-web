@@ -44,6 +44,7 @@ enum MessageCase {
     Invite = "Invite",
     ViewingRoom = "ViewingRoom",
     RoomNotFound = "RoomNotFound",
+    Unavailable = "Unavailable",
     OtherError = "OtherError",
     PromptAskToJoin = "PromptAskToJoin",
     Knocked = "Knocked",
@@ -67,6 +68,10 @@ interface IProps {
     // A standard client/server API error object. If supplied, indicates that the
     // caller was unable to fetch details about the room for the given reason.
     error?: MatrixError;
+
+    // Convay tenancy (EW-08): why the room may not be joined, when the server says so
+    // before a join is tried. Shown instead of the offer to join.
+    unavailableText?: string;
 
     canPreview?: boolean;
     previewLoading?: boolean;
@@ -218,6 +223,8 @@ class RoomPreviewBar extends React.Component<IProps, IState> {
             } else {
                 return MessageCase.OtherError;
             }
+        } else if (this.props.unavailableText) {
+            return MessageCase.Unavailable;
         } else {
             return MessageCase.ViewingRoom;
         }
@@ -561,6 +568,10 @@ class RoomPreviewBar extends React.Component<IProps, IState> {
                     title = _t("room|not_found_title");
                 }
                 subTitle = _t("room|not_found_subtitle");
+                break;
+            }
+            case MessageCase.Unavailable: {
+                title = this.props.unavailableText;
                 break;
             }
             case MessageCase.OtherError: {

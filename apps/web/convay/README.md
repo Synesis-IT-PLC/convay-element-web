@@ -10,7 +10,9 @@
 - **No secrets.** The file is public: the browser downloads it.
 - **Tenancy switches.** `src/utils/tenancy/deploymentConfig.test.ts` checks that what tenancy does not allow stays
   off. The e2e tests in `playwright/e2e/tenancy` run with this file's setting defaults.
-- **Local development.** A `config.json` in `apps/web` (not committed) takes the place of this one.
+- **Local development.** A `config.json` in `apps/web` (not committed) takes the place of this one. A production
+  build stops when it finds one, so a leftover file cannot ship in place of this config; set `CONVAY_LOCAL_CONFIG=1`
+  to build with it on purpose.
 
 ## Browser protections (S-19)
 

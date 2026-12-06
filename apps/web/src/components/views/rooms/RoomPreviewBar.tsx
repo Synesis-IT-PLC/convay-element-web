@@ -176,6 +176,18 @@ class RoomPreviewBar extends React.Component<IProps, IState> {
             return MessageCase.NotLoggedIn;
         }
 
+        // Convay tenancy (EW-08): a room the server says may not be joined shows only why, whatever else is
+        // known about it (an invite, a removal, a knock), unless loading it failed or something is under way.
+        if (
+            this.props.unavailableText &&
+            !this.props.error &&
+            !this.props.joining &&
+            !this.props.rejecting &&
+            !this.props.loading
+        ) {
+            return MessageCase.Unavailable;
+        }
+
         const myMember = this.getMyMember();
 
         if (myMember) {
@@ -223,8 +235,6 @@ class RoomPreviewBar extends React.Component<IProps, IState> {
             } else {
                 return MessageCase.OtherError;
             }
-        } else if (this.props.unavailableText) {
-            return MessageCase.Unavailable;
         } else {
             return MessageCase.ViewingRoom;
         }
@@ -572,6 +582,15 @@ class RoomPreviewBar extends React.Component<IProps, IState> {
             }
             case MessageCase.Unavailable: {
                 title = this.props.unavailableText;
+                // What is left to do is to decline the invite, or to forget the room.
+                const membership = this.getMyMember()?.membership;
+                if (membership === KnownMembership.Invite) {
+                    primaryActionLabel = _t("action|decline");
+                    primaryActionHandler = this.props.onDeclineClick;
+                } else if (membership && this.props.onForgetClick) {
+                    primaryActionLabel = isSpace ? _t("room|forget_space") : _t("room|forget_room");
+                    primaryActionHandler = this.props.onForgetClick;
+                }
                 break;
             }
             case MessageCase.OtherError: {

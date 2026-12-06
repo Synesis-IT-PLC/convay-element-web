@@ -112,6 +112,8 @@ describe("searchPeople", () => {
         ["a control character", "ann\u0007bea", "ann bea"],
         ["extra spaces", "  ann   bea ", "ann bea"],
         ["a long word", "a".repeat(250), "a".repeat(MAX_TERM_LENGTH)],
+        // The 200th character is an emoji, two UTF-16 units: it is kept whole, not cut in half.
+        ["an emoji at the cut", "a".repeat(199) + "😀b", "a".repeat(199) + "😀"],
     ])("sends a term with %s as the module accepts it", async (_, term, sent) => {
         client.http.authedRequest.mockResolvedValue({ limited: false, results: [] });
 

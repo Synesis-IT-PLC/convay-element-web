@@ -787,6 +787,9 @@ export async function hydrateSession(credentials: IMatrixClientCreds): Promise<M
     if (overwrite) {
         logger.warn("Clearing all data: Old session belongs to a different user/session");
     }
+    // Convay tenancy (EW-12): someone else signing in after a soft logout (single sign-on as another user) keeps
+    // nothing of the previous user: not their pending invites, settings or cached uploads either, as at logout.
+    const otherUser = credentials.userId !== oldUserId;
 
     if (!credentials.pickleKey && credentials.deviceId !== undefined) {
         logger.info("Lifecycle#hydrateSession: Pickle key not provided - trying to get one");
@@ -798,7 +801,7 @@ export async function hydrateSession(credentials: IMatrixClientCreds): Promise<M
         }
     }
 
-    return doSetLoggedIn(credentials, overwrite, false);
+    return doSetLoggedIn(credentials, overwrite, false, otherUser);
 }
 
 /**
@@ -810,6 +813,7 @@ export async function hydrateSession(credentials: IMatrixClientCreds): Promise<M
  * @param {IMatrixClientCreds} credentials The credentials to use
  * @param {Boolean} clearStorageEnabled True to clear storage before starting the new client
  * @param {Boolean} isFreshLogin True if this is a fresh login, false if it is previous session being restored
+ * @param {Boolean} clearEverything True to clear as at logout: also pending invites, settings and cached uploads
  *
  * @returns {Promise} promise which resolves to the new MatrixClient once it has been started
  */
@@ -817,6 +821,7 @@ async function doSetLoggedIn(
     credentials: IMatrixClientCreds,
     clearStorageEnabled: boolean,
     isFreshLogin: boolean,
+    clearEverything = false,
 ): Promise<MatrixClient> {
     checkSessionLock();
     credentials.guest = Boolean(credentials.guest);
@@ -846,7 +851,11 @@ async function doSetLoggedIn(
     await waitForLogoutCleanup();
 
     if (clearStorageEnabled) {
-        await clearStorage();
+        await clearStorage({ deleteEverything: clearEverything });
+        if (clearEverything) {
+            clearUploadedMediaCache();
+            SettingsStore.reset();
+        }
     }
 
     const results = await StorageManager.checkConsistency();

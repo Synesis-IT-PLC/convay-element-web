@@ -29,6 +29,7 @@ import postcssNested from "postcss-nested";
 import pkgJson from "./package.json" with { type: "json" };
 import { I18nWebpackPlugin } from "./I18nWebpackPlugin.ts";
 import { getMinimumBrowserVersions } from "./supportedBrowsers.ts";
+import { deploymentConfigSource } from "./convay/deploymentConfigSource.ts";
 import type { sentryWebpackPlugin as sentryWebpackPluginType } from "@sentry/webpack-plugin/webpack5";
 
 // Environment variables
@@ -710,14 +711,12 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     "res/manifest.json",
                     { from: "themes/**", context: path.resolve(__dirname, "res") },
                     { from: "vector-icons/**", context: path.resolve(__dirname, "res") },
-                    { from: "decoder-ring/**", context: path.resolve(__dirname, "res") },
+                    // Convay (S-19): upstream's rageshake decoder page (res/decoder-ring) is left out. It loads scripts
+                    // from a public CDN and would run them with the app's storage.
                     { from: "media/**", context: path.resolve(__dirname, "res/") },
                     // Convay (EW-11): the build carries the deployment's one config. A local config.json, kept out of
-                    // version control, takes its place for development.
-                    {
-                        from: fs.existsSync(path.join(__dirname, "config.json")) ? "config.json" : "convay/config.json",
-                        to: "config.json",
-                    },
+                    // version control, takes its place for development; a production build refuses it by default.
+                    { from: deploymentConfigSource(__dirname, !devMode, process.env), to: "config.json" },
                     // Element Call embedded widget
                     {
                         from: "**",

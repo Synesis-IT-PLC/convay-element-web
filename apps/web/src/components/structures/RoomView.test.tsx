@@ -421,6 +421,29 @@ describe("RoomView", () => {
             expect(asFragment()).toMatchSnapshot();
         });
 
+        it("says an invite to a room of another organization is not available, offering only to decline (EW-08)", async () => {
+            const authedRequest = vi.fn().mockResolvedValue({
+                "room_id": room.roomId,
+                "joinable": false,
+                "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+            });
+            // The mocked client has no HTTP API; the Convay tenancy check is the only request made through it here.
+            (cli as unknown as { http: unknown }).http = { authedRequest };
+
+            const { findByText, queryByRole, getByRole } = await mountRoomView();
+
+            expect(await findByText("This room is not in your organization, or it does not exist")).toBeInTheDocument();
+            expect(authedRequest).toHaveBeenCalledWith(
+                "GET",
+                `/rooms/${encodeURIComponent(room.roomId)}/joinable`,
+                undefined,
+                undefined,
+                expect.anything(),
+            );
+            expect(queryByRole("button", { name: "Accept" })).toBeNull();
+            expect(getByRole("button", { name: "Decline" })).toBeInTheDocument();
+        });
+
         it("handles accepting an invite", async () => {
             const { getByRole } = await mountRoomView();
 
@@ -976,6 +999,27 @@ describe("RoomView", () => {
                 expect(screen.queryByRole("button", { name: "Join the discussion" })).toBeNull();
                 expect(cli.peekInRoom).not.toHaveBeenCalled();
                 expect(instance.state.peekAndSummaryLoading).toBe(false);
+            });
+
+            it("keeps and shows nothing of the summary of a room that may not be joined", async () => {
+                cli.getRoomSummary.mockResolvedValue({
+                    room_id: room.roomId,
+                    name: "Beta Room",
+                    world_readable: false,
+                    guest_can_join: false,
+                    num_joined_members: 3,
+                });
+                authedRequest.mockResolvedValue({
+                    "room_id": room.roomId,
+                    "joinable": false,
+                    "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+                });
+
+                const instance = await getRoomViewInstance();
+
+                expect(instance.state.roomSummary).toBeUndefined();
+                expect(stores.roomViewStore.getRoomSummary()).toBeUndefined();
+                expect(screen.queryByText(/Beta Room/)).toBeNull();
             });
 
             it("offers to join a room of the user's organization as usual", async () => {

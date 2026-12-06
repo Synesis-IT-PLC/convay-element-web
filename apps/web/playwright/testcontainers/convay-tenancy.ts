@@ -27,11 +27,23 @@ const SECRETS_DIR = "/data/convay-secrets";
 
 /**
  * The checkout of the Convay tenancy module (convay-chat-tenancy) the tests run against: `CONVAY_TENANCY_DIR`, or
- * the folder beside this repository. Null when there is none, and the tenancy tests are skipped.
+ * the folder beside this repository. Null when there is none, and the tenancy tests are skipped, with a warning.
+ * A `CONVAY_TENANCY_DIR` that is not a checkout is an error, so a run meant to test tenancy cannot pass without it.
  */
 export function tenancyModuleDir(): string | null {
-    const dir = process.env.CONVAY_TENANCY_DIR ?? path.resolve(__dirname, "../../../../../convay-chat-tenancy");
-    return fs.existsSync(path.join(dir, "src", "convay_tenancy")) ? dir : null;
+    const isCheckout = (dir: string): boolean => fs.existsSync(path.join(dir, "src", "convay_tenancy"));
+    const configured = process.env.CONVAY_TENANCY_DIR;
+    if (configured) {
+        if (!isCheckout(configured))
+            throw new Error(`CONVAY_TENANCY_DIR=${configured} is not a convay-chat-tenancy checkout`);
+        return configured;
+    }
+    const beside = path.resolve(__dirname, "../../../../../convay-chat-tenancy");
+    if (isCheckout(beside)) return beside;
+    console.warn(
+        `No convay-chat-tenancy checkout at ${beside}: the tenancy tests are skipped. Set CONVAY_TENANCY_DIR.`,
+    );
+    return null;
 }
 
 /**

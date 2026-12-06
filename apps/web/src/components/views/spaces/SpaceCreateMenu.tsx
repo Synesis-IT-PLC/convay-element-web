@@ -287,7 +287,9 @@ const SpaceCreateMenu: React.FC<{
         }
 
         try {
-            await createSpace(cli, name, visibility === Visibility.Public, alias, topic, avatar);
+            // The address follows the name while its field is hidden too; it is sent only when it was offered.
+            const spaceAlias = settingAllowAddresses ? alias : undefined;
+            await createSpace(cli, name, visibility === Visibility.Public, spaceAlias, topic, avatar);
 
             onFinished();
         } catch (e) {

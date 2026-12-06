@@ -1,5 +1,5 @@
 # S-19: browser protections on the Element host. Every organization uses this one web address, so a
-# script-injection flaw would reach all of them: the policy below limits what an injected script could load or
+# script-injection flaw would reach all of them: the policies below limit what an injected script could load or
 # where it could send anything.
 #
 # Imported inside Element's site block in /etc/caddy/Caddyfile, with three arguments:
@@ -12,14 +12,22 @@
 #   policy header      Content-Security-Policy-Report-Only while trying it, then Content-Security-Policy
 #   HSTS max-age       in seconds; short while trying it (86400), then a year (31536000)
 #
-# The policy is set on the app's page only. The other pages it frames (usercontent/, jitsi.html,
-# widgets/element-call/) set their own: a sandboxed iframe has an opaque origin, where 'self' means nothing.
-# It is applied together with the policy in index.html; a browser enforces both.
+# Every page on the host gets a content security policy; they share the app's storage, sessions included:
+#   - the app's page: its own policy, applied together with the one in index.html (a browser enforces both)
+#   - jitsi.html, the group call widget: may frame only Element's public Jitsi server
+#   - every other page and file (usercontent/, mobile_guide/, static/, widgets/, the service worker and other
+#     workers): scripts, styles and workers from the host only, requests to the host and the homeserver only.
+#     usercontent/ runs in sandboxed frames, whose origin matches no 'self', so the host is also named
+#     (https://{host}, filled in by Caddy). The PDF viewer (usercontent/pdf/) runs pdf.js from a blob: script and
+#     then sets a stricter policy of its own. Element Call (widgets/element-call/) needs its own policy, naming the
+#     call service, once there is one (C-05); this server has none.
+# Caddy keeps one header per name, so each page has exactly one matcher below.
 
 header {
 	X-Frame-Options SAMEORIGIN
 	X-Content-Type-Options nosniff
-	X-XSS-Protection "1; mode=block"
+	# The old XSS filter is gone from current browsers and could be abused where it remains; the policies replace it.
+	X-XSS-Protection 0
 	Referrer-Policy no-referrer
 	Strict-Transport-Security "max-age={args[2]}; includeSubDomains"
 	# Camera, microphone and screen sharing for calls: the app (one-to-one calls), Element Call (widgets/, same host)
@@ -28,9 +36,14 @@ header {
 	Permissions-Policy `camera=(self "https://meet.element.io"), microphone=(self "https://meet.element.io"), display-capture=(self "https://meet.element.io"), fullscreen=(self "https://meet.element.io"), autoplay=(self "https://meet.element.io"), picture-in-picture=(self), geolocation=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()`
 }
 
+# Upstream's rageshake decoder page loads scripts from a public CDN. It is left out of Convay's build; this answers
+# for builds that still carry it.
+@convay_retired path /decoder-ring /decoder-ring/*
+respond @convay_retired 404
+
 @convay_app_page path / /index.html
-# Nothing may frame the other pages either. Not set on the app's page: a second Content-Security-Policy there would
-# take the place of its full policy, which has frame-ancestors itself.
-@convay_other_pages not path / /index.html
-header @convay_other_pages Content-Security-Policy "frame-ancestors 'self'"
+@convay_jitsi_page path /jitsi.html
+@convay_other_pages not path / /index.html /jitsi.html
 header @convay_app_page {args[1]} "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: {args[0]}; media-src 'self' blob: data: {args[0]}; font-src 'self' data:; connect-src 'self' blob: {args[0]} https://meet.element.io; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+header @convay_jitsi_page {args[1]} "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src https://meet.element.io; form-action 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+header @convay_other_pages {args[1]} "default-src 'none'; script-src 'self' https://{host} blob: 'wasm-unsafe-eval'; style-src 'self' https://{host} 'unsafe-inline'; img-src 'self' https://{host} blob: data: {args[0]}; media-src 'self' https://{host} blob: data: {args[0]}; font-src 'self' https://{host} blob: data:; connect-src 'self' https://{host} blob: {args[0]}; worker-src 'self' https://{host} blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"

@@ -37,6 +37,7 @@ import * as createMatrixClientModule from "./utils/createMatrixClient";
 import SettingsStore from "./settings/SettingsStore";
 import { UIFeature } from "./settings/UIFeature";
 import { ORGANIZATION_STORAGE_KEY } from "./utils/tenancy/organization";
+import ThreepidInviteStore from "./stores/ThreepidInviteStore";
 
 const { logout, restoreSessionFromStorage, setLoggedIn } = Lifecycle;
 
@@ -787,6 +788,32 @@ describe("Lifecycle", () => {
                 expect(mockClient.getUserId).toHaveReturnedWith(userId);
                 expect(mockClient.getDeviceId).toHaveReturnedWith(deviceId);
                 expect(mockClient.clearStores).toHaveBeenCalledTimes(2);
+            });
+
+            const invite = {
+                email: "alex@example.org",
+                signurl: "https://example.org/sign",
+                room_name: "Room",
+                room_avatar_url: "",
+                inviter_name: "Alex Member",
+            };
+
+            it("keeps nothing of the previous user when someone else signs in (Convay tenancy, EW-12)", async () => {
+                ThreepidInviteStore.instance.storeInvite("!alpha:domain", { ...invite, room_name: "Alpha plans" });
+                const resetSettings = vi.spyOn(SettingsStore, "reset");
+
+                await Lifecycle.hydrateSession({ homeserverUrl, userId: "@bob:domain", deviceId, accessToken });
+
+                expect(ThreepidInviteStore.instance.getWireInvites()).toEqual([]);
+                expect(resetSettings).toHaveBeenCalled();
+            });
+
+            it("keeps a pending invite when the same user signs in on a new device", async () => {
+                ThreepidInviteStore.instance.storeInvite("!alpha:domain", invite);
+
+                await Lifecycle.hydrateSession({ homeserverUrl, userId, deviceId: "NEWDEVICE", accessToken });
+
+                expect(ThreepidInviteStore.instance.getWireInvites()).toHaveLength(1);
             });
         });
 

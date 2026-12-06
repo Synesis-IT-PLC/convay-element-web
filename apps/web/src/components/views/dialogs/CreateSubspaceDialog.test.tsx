@@ -70,6 +70,18 @@ describe("<CreateSubspaceDialog />", () => {
         expect(screen.queryByLabelText("Address")).not.toBeInTheDocument();
     });
 
+    it("does not give a public space an address when room addresses are turned off", async () => {
+        turnOff(UIFeature.RoomAddresses);
+        vi.mocked(space.client.createRoom).mockResolvedValue({ room_id: "!new:server" });
+        renderDialog();
+
+        await userEvent.type(screen.getByLabelText("Name"), "Team");
+        await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+        await waitFor(() => expect(space.client.createRoom).toHaveBeenCalled());
+        expect(vi.mocked(space.client.createRoom).mock.calls[0][0].room_alias_name).toBeUndefined();
+    });
+
     it("says why the organization refused the new space", async () => {
         turnOff(UIFeature.AllowCreatingPublicSpaces);
         vi.mocked(space.client.createRoom).mockRejectedValue(

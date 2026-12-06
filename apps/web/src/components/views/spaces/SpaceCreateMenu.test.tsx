@@ -191,6 +191,23 @@ describe("<SpaceCreateMenu />", () => {
         expect(queryByLabelText("Address")).toBeNull();
     });
 
+    it("should not give a public space an address when room addresses are turned off", async () => {
+        const realGetValue = SettingsStore.getValue;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) => {
+            if (name === UIFeature.RoomAddresses) return false;
+            return realGetValue(name, roomId);
+        });
+        client.createRoom.mockResolvedValue({ room_id: "!room:id" });
+        const { getByText, getByLabelText } = render(
+            <SpaceCreateMenu onFinished={vi.fn()} />,
+            withClientContextRenderOptions(client),
+        );
+        await userEvent.click(getByText("Public"));
+        await userEvent.type(getByLabelText("Name"), "My Name");
+        await userEvent.click(getByText("Create"));
+        expect(client.createRoom).toHaveBeenCalledWith(expect.objectContaining({ room_alias_name: undefined }));
+    });
+
     it("should pass name and topic at the top level when creating a space", async () => {
         const createRoomSpy = vi.spyOn(createRoomModule, "default").mockResolvedValue("!room:id");
         client.doesServerSupportUnstableFeature.mockResolvedValue(false);

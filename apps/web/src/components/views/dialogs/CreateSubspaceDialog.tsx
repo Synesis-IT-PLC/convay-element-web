@@ -79,7 +79,8 @@ const CreateSubspaceDialog: React.FC<IProps> = ({ space, onAddExistingSpaceClick
                 space.client,
                 name,
                 joinRule === JoinRule.Public,
-                alias,
+                // The address follows the name while its field is hidden too; it is sent only when it was offered.
+                allowAddresses ? alias : undefined,
                 topic,
                 avatar,
                 {},

@@ -1,8 +1,8 @@
 {
     "default_server_config": {
         "m.homeserver": {
-            "base_url": "https://matrix.convay.com",
-            "server_name": "matrix.convay.com"
+            "base_url": "https://message.convay.com",
+            "server_name": "message.convay.com"
         },
         "m.identity_server": {
             "base_url": "https://invite.convay.com"
@@ -23,7 +23,7 @@
         "https://scalar-staging.vector.im/_matrix/integrations/v1",
         "https://scalar-staging.vector.im/api"
     ],
-    "permalink_prefix": "https://message.convay.com",
+    "permalink_prefix": "https://chat.convay.com",
     "default_widget_container_height": 280,
     "default_country_code": "GB",
     "show_labs_settings": false,

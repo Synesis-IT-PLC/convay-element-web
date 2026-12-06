@@ -13,7 +13,8 @@ import userEvent from "@testing-library/user-event";
 
 import * as stories from "./UserMenu.stories.tsx";
 
-const { Default, LongerName, Condensed, Guest, Open, NoAvatar, WithStatus, WithStatusOpen } = composeStories(stories);
+const { Default, LongerName, Condensed, Guest, Open, OpenWithOrganization, NoAvatar, WithStatus, WithStatusOpen } =
+    composeStories(stories);
 
 describe("UserMenu", () => {
     it("renders a button", async () => {
@@ -45,6 +46,14 @@ describe("UserMenu", () => {
     it("renders an open menu", async () => {
         const { baseElement } = render(<Open />);
         expect(baseElement).toMatchSnapshot();
+    });
+    it("shows the user's organization under their name", async () => {
+        const { getByTestId } = render(<OpenWithOrganization />);
+        expect(getByTestId("organization")).toHaveTextContent("Alpha Trading Ltd");
+    });
+    it("shows no organization when there is none", async () => {
+        const { queryByTestId } = render(<Open />);
+        expect(queryByTestId("organization")).toBeNull();
     });
     it("renders a menu without an avatar", async () => {
         const { baseElement } = render(<NoAvatar />);

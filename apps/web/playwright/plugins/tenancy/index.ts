@@ -40,9 +40,9 @@ const moduleDir = tenancyModuleDir();
  */
 export const tenancySkipReason = moduleDir ? null : "No convay-chat-tenancy checkout: set CONVAY_TENANCY_DIR";
 
-/** The setting defaults of Convay's config.json (config.sample.json), which turn off what tenancy does not allow. */
+/** The setting defaults of the Convay deployment's config (EW-11), which turn off what tenancy does not allow. */
 const convaySettingDefaults = JSON.parse(
-    fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../config.sample.json"), "utf8"),
+    fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../convay/config.json"), "utf8"),
 ).setting_defaults as Record<string, unknown>;
 
 /**

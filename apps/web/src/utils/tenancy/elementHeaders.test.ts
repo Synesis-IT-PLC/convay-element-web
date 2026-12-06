@@ -26,6 +26,9 @@ describe("Element host headers", () => {
     it("sets the policy on the app's page only, in the mode the import names", () => {
         expect(snippet).toMatch(/^@convay_app_page path \/ \/index\.html$/m);
         expect(appPagePolicy().size).toBeGreaterThan(0);
+        // A Content-Security-Policy for every page would take the place of the app page's policy when enforced.
+        const everyPage = /^header \{\n([\s\S]*?)^\}/m.exec(snippet)?.[1] ?? "";
+        expect(everyPage).not.toMatch(/Content-Security-Policy/);
     });
 
     it("lets the page load nothing from elsewhere but the homeserver", () => {
@@ -51,7 +54,8 @@ describe("Element host headers", () => {
         expect(snippet).toMatch(/^\tStrict-Transport-Security "max-age=\{args\[2\]\}; includeSubDomains"$/m);
         expect(snippet).toMatch(/^\tReferrer-Policy no-referrer$/m);
         expect(snippet).toMatch(/^\tX-Frame-Options SAMEORIGIN$/m);
-        expect(snippet).toMatch(/^\tContent-Security-Policy "frame-ancestors 'self'"$/m);
+        expect(snippet).toMatch(/^@convay_other_pages not path \/ \/index\.html$/m);
+        expect(snippet).toMatch(/^header @convay_other_pages Content-Security-Policy "frame-ancestors 'self'"$/m);
         expect(snippet).toMatch(/^\tX-Content-Type-Options nosniff$/m);
     });
 });

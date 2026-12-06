@@ -20,9 +20,11 @@ header {
 	X-XSS-Protection "1; mode=block"
 	Referrer-Policy no-referrer
 	Strict-Transport-Security "max-age={args[2]}; includeSubDomains"
-	# Nothing may frame any page of the host, whatever the app page's policy mode.
-	Content-Security-Policy "frame-ancestors 'self'"
 }
 
 @convay_app_page path / /index.html
+# Nothing may frame the other pages either. Not set on the app's page: a second Content-Security-Policy there would
+# take the place of its full policy, which has frame-ancestors itself.
+@convay_other_pages not path / /index.html
+header @convay_other_pages Content-Security-Policy "frame-ancestors 'self'"
 header @convay_app_page {args[1]} "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: {args[0]}; media-src 'self' blob: data: {args[0]}; font-src 'self' data:; connect-src 'self' blob: {args[0]}; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"

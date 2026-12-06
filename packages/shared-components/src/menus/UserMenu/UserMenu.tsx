@@ -48,6 +48,10 @@ export interface UserMenuViewSnapshot {
      */
     userId: string;
     /**
+     * Name of the organization the user belongs to, shown under their display name. Not shown when undefined.
+     */
+    organizationName?: string;
+    /**
      * The user status to display, or undefined for no icon / status.
      */
     userStatus?: UserStatus;
@@ -126,6 +130,7 @@ export function UserMenuView({ vm, className }: UserMenuViewProps): JSX.Element 
     const {
         userId,
         displayName,
+        organizationName,
         avatarUrl,
         expanded,
         open,
@@ -181,6 +186,17 @@ export function UserMenuView({ vm, className }: UserMenuViewProps): JSX.Element 
                     >
                         {displayName}
                     </Text>
+                    {organizationName && (
+                        <Text
+                            data-testid="organization"
+                            size="md"
+                            as="span"
+                            type="body"
+                            className={classNames(styles.organization, styles.constrainedText)}
+                        >
+                            {organizationName}
+                        </Text>
+                    )}
                     {showUserStatus && <SetStatusView vm={setStatusViewModel} />}
                 </section>
                 <section className={classNames(styles.profile, styles.profileSecondary)}>

@@ -36,6 +36,7 @@ import type BasePlatform from "./BasePlatform.ts";
 import * as createMatrixClientModule from "./utils/createMatrixClient";
 import SettingsStore from "./settings/SettingsStore";
 import { UIFeature } from "./settings/UIFeature";
+import { ORGANIZATION_STORAGE_KEY } from "./utils/tenancy/organization";
 
 const { logout, restoreSessionFromStorage, setLoggedIn } = Lifecycle;
 
@@ -737,6 +738,15 @@ describe("Lifecycle", () => {
             await setLoggedIn(credentials);
 
             expect(localStorage.getItem("mx_user_id")).toEqual(userId);
+        });
+
+        it("forgets the user's organization at logout (Convay tenancy, EW-09)", async () => {
+            await setLoggedIn(credentials);
+            localStorage.setItem(ORGANIZATION_STORAGE_KEY, JSON.stringify({ userId, id: "org-a", name: "Alpha Ltd" }));
+
+            await Lifecycle.onLoggedOut();
+
+            expect(localStorage.getItem(ORGANIZATION_STORAGE_KEY)).toBeNull();
         });
 
         it("should not let a logout which is still clearing storage wipe sessionStorage written meanwhile", async () => {

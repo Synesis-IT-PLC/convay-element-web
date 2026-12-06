@@ -22,6 +22,7 @@ import type { MatrixClient } from "matrix-js-sdk/src/matrix";
 import { clearAllUserStatus } from "../../utils/userStatus";
 import { type SetStatusViewModel, UserMenuSetStatusViewModel } from "../status/SetStatusViewModel";
 import SettingsStore from "../../settings/SettingsStore";
+import { fetchOrganization, storedOrganization } from "../../utils/tenancy/organization";
 
 // Matches maximum size of an avatar in the UserMenu
 const AVATAR_PX = 88;
@@ -55,6 +56,8 @@ export class UserMenuViewModel
             open: false,
             userId,
             displayName,
+            // Convay tenancy (EW-09): the organization kept from the last page load, until it is read again.
+            organizationName: storedOrganization(userId)?.name ?? undefined,
             avatarUrl,
             expanded: !isPanelCollapsed,
             showAvatar: isAuthenticated,
@@ -82,6 +85,7 @@ export class UserMenuViewModel
         super(props, UserMenuViewModel.computeSnapshot(client, props.ownProfileStore, isPanelCollapsed));
         this.setStatusVm = new UserMenuSetStatusViewModel({ client, ownProfileStore: props.ownProfileStore });
         props.ownProfileStore.on(UPDATE_EVENT, this.recalculateProfile);
+        this.refreshOrganization();
     }
 
     public dispose(): void {
@@ -99,7 +103,22 @@ export class UserMenuViewModel
 
     public readonly setOpen = (isOpen: boolean): void => {
         this.snapshot.merge({ open: isOpen });
+        // A renamed organization shows the next time the menu opens.
+        if (isOpen) this.refreshOrganization();
     };
+
+    /**
+     * Reads the user's organization from the Convay tenancy module (EW-09) and shows its name.
+     */
+    private refreshOrganization(): void {
+        if (this.client.isGuest()) return;
+        fetchOrganization(this.client).then(
+            (organization) => {
+                if (!this.isDisposed) this.snapshot.merge({ organizationName: organization?.name ?? undefined });
+            },
+            (err) => logger.warn("Failed to read the user's organization", err),
+        );
+    }
 
     public readonly setExpanded = (expanded: boolean): void => {
         this.snapshot.merge({ expanded });

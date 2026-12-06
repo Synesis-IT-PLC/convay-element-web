@@ -120,6 +120,17 @@ export const Open: Story = {
     tags: ["!dev", "!autodocs"],
 };
 
+export const OpenWithOrganization: Story = {
+    args: {
+        ...Open.args,
+        organizationName: "Alpha Trading Ltd",
+    },
+    parameters: Open.parameters,
+    // Only used for playwright tests for the menu.
+    // Steals focus if actually opened on the storybook page
+    tags: ["!dev", "!autodocs"],
+};
+
 export const OpenVeryLongName: Story = {
     args: {
         open: true,

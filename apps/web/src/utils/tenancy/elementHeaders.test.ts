@@ -58,4 +58,16 @@ describe("Element host headers", () => {
         expect(snippet).toMatch(/^header @convay_other_pages Content-Security-Policy "frame-ancestors 'self'"$/m);
         expect(snippet).toMatch(/^\tX-Content-Type-Options nosniff$/m);
     });
+
+    it("allows the camera, microphone and screen sharing only to the app and the call pages", () => {
+        const value = /^\tPermissions-Policy `(.*)`$/m.exec(snippet)?.[1] ?? "";
+        const features = new Map(value.split(/,\s*/).map((entry) => entry.split("=") as [string, string]));
+        for (const feature of ["camera", "microphone", "display-capture"]) {
+            expect(features.get(feature)).toBe('(self "https://meet.element.io")');
+        }
+        expect(features.get("geolocation")).toBe("(self)");
+        for (const feature of ["payment", "usb", "serial", "hid", "bluetooth", "midi"]) {
+            expect(features.get(feature)).toBe("()");
+        }
+    });
 });

@@ -20,6 +20,10 @@ header {
 	X-XSS-Protection "1; mode=block"
 	Referrer-Policy no-referrer
 	Strict-Transport-Security "max-age={args[2]}; includeSubDomains"
+	# Camera, microphone and screen sharing for calls: the app (one-to-one calls), Element Call (widgets/, same host)
+	# and Jitsi (jitsi.html frames Element's public server until the Jitsi decision). Location for location sharing.
+	# Other powerful features are off.
+	Permissions-Policy `camera=(self "https://meet.element.io"), microphone=(self "https://meet.element.io"), display-capture=(self "https://meet.element.io"), fullscreen=(self "https://meet.element.io"), autoplay=(self "https://meet.element.io"), picture-in-picture=(self), geolocation=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()`
 }
 
 @convay_app_page path / /index.html

@@ -40,14 +40,18 @@ describe("Element host headers", () => {
         expect(policy.get("form-action")).toEqual(["'self'"]);
         expect(policy.get("frame-ancestors")).toEqual(["'self'"]);
         for (const [name, sources] of policy) {
-            // Only the homeserver, given as the import's first argument, is named; no wildcard or plain scheme.
+            // Only the homeserver, given as the import's first argument, is named, and Jitsi's server for the
+            // sign-in check before a group call; no wildcard or plain scheme.
             for (const source of sources) {
                 expect(`${name} ${source}`).toMatch(
-                    / ('self'|'none'|'unsafe-inline'|'wasm-unsafe-eval'|blob:|data:|\{args\[0\]\})$/,
+                    / ('self'|'none'|'unsafe-inline'|'wasm-unsafe-eval'|blob:|data:|\{args\[0\]\}|https:\/\/meet\.element\.io)$/,
                 );
             }
         }
-        expect(policy.get("connect-src")).toEqual(["'self'", "blob:", "{args[0]}"]);
+        expect(policy.get("connect-src")).toEqual(["'self'", "blob:", "{args[0]}", "https://meet.element.io"]);
+        for (const [name, sources] of policy) {
+            if (name !== "connect-src") expect(sources).not.toContain("https://meet.element.io");
+        }
     });
 
     it("sets transport security, referrer, framing and content type headers on every page", () => {

@@ -945,6 +945,49 @@ describe("RoomView", () => {
             expect(instance.state.room).toBe(room);
             expect(instance.state.peekAndSummaryLoading).toBe(false);
         });
+
+        describe("with the Convay tenancy room check (EW-08)", () => {
+            let authedRequest: ReturnType<typeof vi.fn>;
+
+            beforeEach(() => {
+                authedRequest = vi.fn();
+                // The mocked client has no HTTP API; the check is the only request made through it here.
+                (cli as unknown as { http: unknown }).http = { authedRequest };
+                cli.getRoomSummary.mockResolvedValue({
+                    room_id: room.roomId,
+                    world_readable: true,
+                    guest_can_join: false,
+                    num_joined_members: 1,
+                });
+            });
+
+            it("says a room of another organization is not available, without offering to join or peeking", async () => {
+                authedRequest.mockResolvedValue({
+                    "room_id": room.roomId,
+                    "joinable": false,
+                    "com.convay.error": "CONVAY_NOT_IN_ORGANIZATION",
+                });
+
+                const instance = await getRoomViewInstance();
+
+                expect(
+                    screen.getByText("This room is not in your organization, or it does not exist"),
+                ).toBeInTheDocument();
+                expect(screen.queryByRole("button", { name: "Join the discussion" })).toBeNull();
+                expect(cli.peekInRoom).not.toHaveBeenCalled();
+                expect(instance.state.peekAndSummaryLoading).toBe(false);
+            });
+
+            it("offers to join a room of the user's organization as usual", async () => {
+                authedRequest.mockResolvedValue({ room_id: room.roomId, joinable: true });
+                cli.peekInRoom.mockRejectedValue(new MatrixError({ errcode: "M_FORBIDDEN" }));
+
+                await mountRoomView();
+
+                expect(screen.getByRole("button", { name: "Join the discussion" })).toBeInTheDocument();
+                expect(cli.peekInRoom).toHaveBeenCalledWith(room.roomId);
+            });
+        });
     });
 
     describe("knock rooms", () => {

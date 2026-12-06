@@ -246,6 +246,26 @@ describe("<RoomPreviewBar />", () => {
         expect(getMessage(component)).toMatchSnapshot();
     });
 
+    describe("when the server says the room may not be joined (Convay tenancy)", () => {
+        const unavailableText = "This room is not in your organization, or it does not exist";
+
+        it("says why instead of offering to join", () => {
+            const onJoinClick = vi.fn();
+            const component = getComponent({ room: undefined, canPreview: false, unavailableText, onJoinClick });
+
+            expect(getMessage(component)?.textContent).toContain(unavailableText);
+            expect(component.queryByRole("button", { name: "Join the discussion" })).toBeNull();
+            expect(getPrimaryActionButton(component)).toBeFalsy();
+        });
+
+        it("still shows an error loading the room first", () => {
+            const error = new MatrixError({ errcode: "M_NOT_FOUND", error: "Room not found" });
+            const component = getComponent({ room: undefined, error, unavailableText });
+
+            expect(getMessage(component)?.textContent).not.toContain(unavailableText);
+        });
+    });
+
     it("names an unknown room from its out-of-band name over its alias", () => {
         const component = getComponent({
             room: undefined,

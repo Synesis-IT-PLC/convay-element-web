@@ -13,6 +13,12 @@ import { TENANCY_API_PREFIX } from "./peopleSearch";
 /** Where the organization is kept between page loads. Removed at logout. */
 export const ORGANIZATION_STORAGE_KEY = "mx_convay_organization";
 
+/** How long to wait before asking a server without the module again. */
+const NO_MODULE_MS = 5 * 60 * 1000;
+
+/** When each client last found its server without the module. */
+const withoutMembershipsSince = new WeakMap<MatrixClient, number>();
+
 /** The organization a person belongs to, as the Convay tenancy module gives it (P-10). */
 export interface Organization {
     /** The organization's ID in Convay. */
@@ -65,12 +71,15 @@ export function clearStoredOrganization(): void {
  * Guest memberships, in other organizations, are left for the organization switcher of a later phase.
  *
  * Gives null, and forgets the stored one, when the person has no such membership. Gives the stored one when the
- * answer is not known: a server without the module or an error.
+ * answer is not known: a server without the module or an error. A server without the module is asked again only
+ * after 5 minutes. Nothing is stored when the user has signed out by the time the answer arrives.
  *
  * @param client - The signed-in client.
  */
 export async function fetchOrganization(client: MatrixClient): Promise<Organization | null> {
     const userId = client.getSafeUserId();
+    const since = withoutMembershipsSince.get(client);
+    if (since !== undefined && Date.now() - since < NO_MODULE_MS) return storedOrganization(userId);
     let response: MembershipsResponse;
     try {
         response = await client.http.authedRequest<MembershipsResponse>(
@@ -81,18 +90,23 @@ export async function fetchOrganization(client: MatrixClient): Promise<Organizat
             { prefix: TENANCY_API_PREFIX },
         );
     } catch (e) {
-        if (!(e instanceof HTTPError) || (e.httpStatus !== 404 && e.httpStatus !== 405)) {
+        if (e instanceof HTTPError && (e.httpStatus === 404 || e.httpStatus === 405)) {
+            withoutMembershipsSince.set(client, Date.now());
+        } else {
             logger.warn("Could not read the user's organization", e);
         }
         return storedOrganization(userId);
     }
+    withoutMembershipsSince.delete(client);
+    // The answer may arrive after the user signed out, or after someone else signed in: then nothing is kept.
+    const current = window.localStorage.getItem("mx_user_id") === userId;
     const own = response.memberships.find((m) => m.role === "member" && m.tenant_status === "active");
     if (!own) {
-        clearStoredOrganization();
+        if (current) clearStoredOrganization();
         return null;
     }
     const organization: Organization = { id: own.tenant_id, name: own.name };
     const stored: StoredOrganization = { ...organization, userId };
-    window.localStorage.setItem(ORGANIZATION_STORAGE_KEY, JSON.stringify(stored));
+    if (current) window.localStorage.setItem(ORGANIZATION_STORAGE_KEY, JSON.stringify(stored));
     return organization;
 }

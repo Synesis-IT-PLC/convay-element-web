@@ -257,6 +257,8 @@ describe("UserMenuViewModel", () => {
             // The mocked client has no HTTP API; the organization is the only request made through it here.
             (client as unknown as { http: unknown }).http = { authedRequest };
             window.localStorage.removeItem(ORGANIZATION_STORAGE_KEY);
+            // The organization is kept only while this user is the one signed in.
+            window.localStorage.setItem("mx_user_id", client.getSafeUserId());
         });
 
         it("shows the name of the organization the user is a member of", async () => {

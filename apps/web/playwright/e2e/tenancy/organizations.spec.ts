@@ -160,6 +160,7 @@ test.describe("Organizations", () => {
         await app.viewRoomById(roomId);
         await expect(page.getByRole("heading", { name: NOT_IN_ORGANIZATION_ROOM })).toBeVisible();
         await expect(page.getByRole("button", { name: /Join/ })).toHaveCount(0);
+        await expect(page.getByText("Beta Room")).toHaveCount(0);
     });
 
     test("someone in no organization is told so when creating a room", async ({ page, app, user, organizations }) => {

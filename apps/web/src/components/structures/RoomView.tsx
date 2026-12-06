@@ -895,7 +895,13 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
             // We already know about this room, so there is nothing to set up.
             // Stop peeking in case we were peeking into it before.
             client.stopPeeking();
-            this.setState({ isPeeking: false });
+            this.setState({ isPeeking: false, unavailableText: undefined });
+            // Convay tenancy (EW-08): a room left, or invited to, may belong to another organization (a room
+            // from before tenancy); then it says so instead of offering to join again or accept.
+            if (room.getMyMembership() !== KnownMembership.Join) {
+                const unavailableText = await roomUnavailableText(client, room.roomId);
+                if (!this.unmounted && this.state.roomId === room.roomId) this.setState({ unavailableText });
+            }
             return;
         }
         // We don't have a roomId to set up a room for, so we can't do anything
@@ -936,6 +942,8 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         // Room changed while we were fetching the summary, so ignore it.
         if (this.unmounted || this.state.roomId !== roomId) return;
         // Share the summary so the room list can show the room before the user joins it.
+        // Convay tenancy (EW-08): nothing about a room that may not be joined is kept or shown.
+        if (unavailableText) roomSummary = undefined;
         this.roomViewStore.setRoomSummary(roomId, roomSummary);
 
         const alreadyJoined = roomSummary?.membership === KnownMembership.Join;
@@ -2369,6 +2377,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                                 joining={this.state.joining}
                                 room={this.state.room}
                                 roomId={this.state.roomId}
+                                unavailableText={this.state.unavailableText}
                             />
                         </ErrorBoundary>
                     </div>
@@ -2392,6 +2401,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                             onSubmitAskToJoin={this.onSubmitAskToJoin}
                             onCancelAskToJoin={this.onCancelAskToJoin}
                             onForgetClick={this.onForgetClick}
+                            unavailableText={this.state.unavailableText}
                         />
                     </ErrorBoundary>
                 </div>
@@ -2484,6 +2494,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                     canPreview={this.state.canPeek}
                     room={this.state.room}
                     roomId={this.state.roomId}
+                    unavailableText={this.state.unavailableText}
                 />
             );
             if (!this.state.canPeek && !this.state.room?.isSpaceRoom()) {

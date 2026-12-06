@@ -264,6 +264,55 @@ describe("<RoomPreviewBar />", () => {
 
             expect(getMessage(component)?.textContent).not.toContain(unavailableText);
         });
+
+        it("offers to decline an invite to it, not to accept it", () => {
+            const onJoinClick = vi.fn();
+            const onDeclineClick = vi.fn();
+            const room = createRoom(roomId, userId);
+            vi.spyOn(room, "getMember").mockReturnValue(makeMockRoomMember({ membership: KnownMembership.Invite }));
+            const component = getComponent({
+                room,
+                inviterName: "Bashir Outsider",
+                unavailableText,
+                onJoinClick,
+                onDeclineClick,
+            });
+
+            expect(getMessage(component)?.textContent).toContain(unavailableText);
+            expect(getMessage(component)?.textContent).not.toContain("Bashir Outsider");
+            fireEvent.click(getPrimaryActionButton(component)!);
+            expect(onDeclineClick).toHaveBeenCalled();
+            expect(onJoinClick).not.toHaveBeenCalled();
+            expect(getSecondaryActionButton(component)).toBeFalsy();
+        });
+
+        it("offers to forget a room the user was removed from, not to rejoin it", () => {
+            const onJoinClick = vi.fn();
+            const onForgetClick = vi.fn();
+            const room = createRoom(roomId, userId);
+            vi.spyOn(room, "getMember").mockReturnValue(
+                makeMockRoomMember({ isKicked: true, membership: KnownMembership.Leave }),
+            );
+            const component = getComponent({ room, unavailableText, onJoinClick, onForgetClick });
+
+            expect(getMessage(component)?.textContent).toContain(unavailableText);
+            fireEvent.click(getPrimaryActionButton(component)!);
+            expect(onForgetClick).toHaveBeenCalled();
+            expect(getSecondaryActionButton(component)).toBeFalsy();
+        });
+
+        it("comes before asking to join", () => {
+            const component = getComponent({ room: undefined, unavailableText, promptAskToJoin: true });
+
+            expect(getMessage(component)?.textContent).toContain(unavailableText);
+            expect(component.queryByRole("button", { name: "Request access" })).toBeNull();
+        });
+
+        it("still shows a join under way", () => {
+            const component = getComponent({ room: undefined, unavailableText, joining: true });
+
+            expect(getMessage(component)?.textContent).not.toContain(unavailableText);
+        });
     });
 
     it("names an unknown room from its out-of-band name over its alias", () => {

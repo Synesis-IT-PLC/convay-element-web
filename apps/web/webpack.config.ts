@@ -710,7 +710,8 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     "res/manifest.json",
                     { from: "themes/**", context: path.resolve(__dirname, "res") },
                     { from: "vector-icons/**", context: path.resolve(__dirname, "res") },
-                    { from: "decoder-ring/**", context: path.resolve(__dirname, "res") },
+                    // Convay (S-19): upstream's rageshake decoder page (res/decoder-ring) is left out. It loads scripts
+                    // from a public CDN and would run them with the app's storage.
                     { from: "media/**", context: path.resolve(__dirname, "res/") },
                     // Convay (EW-11): the build carries the deployment's one config. A local config.json, kept out of
                     // version control, takes its place for development.

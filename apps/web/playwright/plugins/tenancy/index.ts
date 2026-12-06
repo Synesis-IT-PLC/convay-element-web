@@ -49,15 +49,28 @@ const convaySettingDefaults = JSON.parse(
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * The policy the Element host sends with the app's page (S-19), from `convay/caddy/element-headers.caddy`.
+ * The policy the Element host sends with each of its pages (S-19), from `convay/caddy/element-headers.caddy`.
  *
  * @param homeserverOrigins - What the snippet's first argument stands for: the homeserver's origin, or several.
+ * @param appOrigin - The origin Element is served from, which Caddy fills in for `https://{host}`.
+ * @returns The policy for a page's path.
  */
-export function appPagePolicy(homeserverOrigins: string): string {
+export function hostPolicies(homeserverOrigins: string, appOrigin: string): (path: string) => string {
     const snippet = fs.readFileSync(path.resolve(here, "../../../convay/caddy/element-headers.caddy"), "utf8");
-    const policy = /^header @convay_app_page \{args\[1\]\} "(.*)"$/m.exec(snippet)?.[1];
-    if (!policy) throw new Error("No app page policy in element-headers.caddy");
-    return policy.replaceAll("{args[0]}", homeserverOrigins);
+    const policyOf = (matcher: string): string => {
+        const policy = new RegExp(`^header @${matcher} \\{args\\[1\\]\\} "(.*)"$`, "m").exec(snippet)?.[1];
+        if (!policy) throw new Error(`No policy for @${matcher} in element-headers.caddy`);
+        return policy.replaceAll("{args[0]}", homeserverOrigins).replaceAll("https://{host}", appOrigin);
+    };
+    // The paths of the snippet's matchers; its unit test checks them.
+    const app = policyOf("convay_app_page");
+    const jitsi = policyOf("convay_jitsi_page");
+    const other = policyOf("convay_other_pages");
+    return (pagePath) => {
+        if (pagePath === "/" || pagePath === "/index.html") return app;
+        if (pagePath === "/jitsi.html") return jitsi;
+        return other;
+    };
 }
 
 /**
@@ -79,25 +92,29 @@ export const test = base.extend<{ organizations: Organizations }>({
         });
     },
 
-    // S-19: the app's page is served with the Element host's policy, enforced, and any violation fails the test.
-    page: async ({ page, homeserver }, use) => {
+    // S-19: every page of the app (the app itself, usercontent/ frames, jitsi.html, ...) is served with the
+    // Element host's policy for it, enforced, and any violation in any frame fails the test.
+    page: async ({ page, homeserver, baseURL }, use) => {
+        const appOrigin = new URL(baseURL!).origin;
         // The app also reads the server name's .well-known; on the deployment that is the homeserver's own origin,
         // here the server name is "localhost" while the homeserver listens on another port.
-        const policy = appPagePolicy(`${homeserver.baseUrl} https://localhost`);
+        const policyFor = hostPolicies(`${homeserver.baseUrl} https://localhost`, appOrigin);
         const servePage = async (route: Route): Promise<void> => {
+            if (route.request().resourceType() !== "document") return route.fallback();
             const response = await route.fetch();
+            const policy = policyFor(new URL(route.request().url()).pathname);
             await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
         };
         // A page Playwright fulfils counts as public to Chrome, which then holds back its requests to localhost.
         await page.context().grantPermissions(["local-network-access"]);
-        await page.route("/", servePage);
-        await page.route("/index.html", servePage);
+        await page.route((url) => url.origin === appOrigin, servePage);
         const violations: string[] = [];
         await page.exposeFunction("convayPolicyViolation", (violation: string) => violations.push(violation));
+        // Runs in every frame, sandboxed ones included.
         await page.addInitScript(() => {
             document.addEventListener("securitypolicyviolation", (e) => {
                 (window as unknown as { convayPolicyViolation(v: string): void }).convayPolicyViolation(
-                    `${e.effectiveDirective} blocked ${e.blockedURI}`,
+                    `${e.documentURI}: ${e.effectiveDirective} blocked ${e.blockedURI}`,
                 );
             });
         });

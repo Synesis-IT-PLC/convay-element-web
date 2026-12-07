@@ -374,6 +374,10 @@
         "syncing": "Syncing…",
         "uia": {
             "code": "Code",
+            "convay_failed": "Confirming with Convay did not finish. Try again.",
+            "convay_popup_blocked": "The browser blocked the Convay window. Allow pop-ups for this site and try again.",
+            "convay_prompt": "Confirm your identity with Convay to continue.",
+            "convay_waiting": "Finish confirming in the Convay window.",
             "email": "To create your account, open the link in the email we just sent to %(emailAddress)s.",
             "email_auth_header": "Check your email to continue",
             "email_resend_prompt": "Did not receive it? <a>Resend it</a>",

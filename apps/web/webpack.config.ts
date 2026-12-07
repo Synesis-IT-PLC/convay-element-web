@@ -132,6 +132,7 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
             "jitsi": "./src/vector/jitsi/index.ts",
             "usercontent": "./src/usercontent/index.ts",
             "usercontent-pdf": "./src/usercontent/pdf/index.ts",
+            "convay-confirm": "./src/vector/convay-confirm/index.ts",
             "serviceworker": {
                 import: "./src/serviceworker/index.ts",
                 filename: "sw.js", // update WebPlatform if this changes
@@ -626,6 +627,7 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     "mobileguide",
                     "usercontent",
                     "usercontent-pdf",
+                    "convay-confirm",
                     "jitsi",
                     "serviceworker",
                     "maplibre.worker",
@@ -673,6 +675,14 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                 filename: "usercontent/index.html",
                 minify: false,
                 chunks: ["usercontent"],
+            }),
+
+            // Convay tenancy (S-09): where a confirmation popup comes back to from Convay
+            new HtmlWebpackPlugin({
+                template: "./src/vector/convay-confirm/index.html",
+                filename: "convay-confirm.html",
+                minify: false,
+                chunks: ["convay-confirm"],
             }),
 
             // This is the PDF viewer's usercontent target (see docs/usercontent.md)

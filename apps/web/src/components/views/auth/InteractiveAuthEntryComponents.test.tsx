@@ -16,7 +16,9 @@ import userEvent from "@testing-library/user-event";
 import { type Policy } from "matrix-js-sdk/src/matrix";
 import { createTestClient } from "test-utils";
 
-import {
+import * as convayAssertion from "../../../utils/tenancy/convayAssertion.ts";
+import getEntryComponentForLoginType, {
+    ConvayAssertionAuthEntry,
     EmailIdentityAuthEntry,
     MasUnlockCrossSigningAuthEntry,
     TermsAuthEntry,
@@ -134,5 +136,101 @@ describe("<TermsAuthEntry/>", () => {
             },
         });
         expect(container).toMatchSnapshot();
+    });
+});
+
+describe("<ConvayAssertionAuthEntry/> (S-09)", () => {
+    const usable = { assertion: "a.b.c", verifier: "v".repeat(64), userId: "@userId:matrix.org" };
+
+    /** A confirmation whose outcome the test decides. */
+    function pendingConfirmation() {
+        let settle!: { resolve: (u: typeof usable) => void; reject: (e: Error) => void };
+        const result = new Promise<typeof usable>((resolve, reject) => (settle = { resolve, reject }));
+        const confirmation = { result, cancel: vi.fn() };
+        vi.spyOn(convayAssertion, "confirmWithConvay").mockReturnValue(confirmation);
+        return { confirmation, settle };
+    }
+
+    const renderAuth = (props = {}) => {
+        const submitAuthDict = vi.fn();
+        const onCancel = vi.fn();
+        const matrixClient = createTestClient();
+        render(
+            <ConvayAssertionAuthEntry
+                matrixClient={matrixClient}
+                loginType="com.convay.login.assertion"
+                onPhaseChange={vi.fn()}
+                submitAuthDict={submitAuthDict}
+                fail={vi.fn()}
+                clientSecret="my secret"
+                onCancel={onCancel}
+                {...props}
+            />,
+        );
+        return { submitAuthDict, onCancel, matrixClient };
+    };
+
+    test("is the entry for the homeserver's Convay login type", () => {
+        expect(getEntryComponentForLoginType("com.convay.login.assertion" as AuthType)).toBe(ConvayAssertionAuthEntry);
+    });
+
+    test("confirms the signed-in user with Convay and submits the assertion with its verifier", async () => {
+        const { settle } = pendingConfirmation();
+        const { submitAuthDict, matrixClient } = renderAuth();
+
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Convay" }));
+        expect(convayAssertion.confirmWithConvay).toHaveBeenCalledWith(matrixClient.getSafeUserId());
+        expect(screen.getByText("Finish confirming in the Convay window.")).toBeInTheDocument();
+
+        settle.resolve(usable);
+        await waitFor(() =>
+            expect(submitAuthDict).toHaveBeenCalledWith({
+                type: "com.convay.login.assertion",
+                identifier: { type: "m.id.user", user: usable.userId },
+                assertion: usable.assertion,
+                verifier: usable.verifier,
+            }),
+        );
+    });
+
+    test("says so when the browser blocks the Convay window", async () => {
+        const { settle } = pendingConfirmation();
+        const { submitAuthDict } = renderAuth();
+
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Convay" }));
+        settle.reject(new convayAssertion.PopupBlockedError("blocked"));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Allow pop-ups");
+        expect(screen.getByRole("button", { name: "Continue with Convay" })).toBeInTheDocument();
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    test("says so when confirming does not finish", async () => {
+        const { settle } = pendingConfirmation();
+        renderAuth();
+
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Convay" }));
+        settle.reject(new convayAssertion.ConvaySignInError("Convay confirmed someone else."));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Confirming with Convay did not finish");
+    });
+
+    test("Cancel stops waiting for the window first, then cancels the prompt", () => {
+        const { confirmation } = pendingConfirmation();
+        const { onCancel } = renderAuth();
+
+        fireEvent.click(screen.getByRole("button", { name: "Continue with Convay" }));
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(confirmation.cancel).toHaveBeenCalled();
+        expect(onCancel).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Continue with Convay" })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(onCancel).toHaveBeenCalled();
+    });
+
+    test("shows the homeserver's error", () => {
+        renderAuth({ errorText: "Invalid assertion" });
+        expect(screen.getByRole("alert")).toHaveTextContent("Invalid assertion");
     });
 });

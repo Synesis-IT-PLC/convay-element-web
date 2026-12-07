@@ -25,6 +25,13 @@ import CaptchaForm from "./CaptchaForm";
 import { pickBestPolicyLanguage } from "../../../Terms.ts";
 import { EncryptionCardButtons } from "../settings/encryption/EncryptionCardButtons.tsx";
 import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
+import {
+    type Confirmation,
+    confirmWithConvay,
+    CONVAY_LOGIN_TYPE,
+    loginFields,
+    PopupBlockedError,
+} from "../../../utils/tenancy/convayAssertion.ts";
 
 /* This file contains a collection of components which are used by the
  * InteractiveAuth to prompt the user to enter the information needed
@@ -888,6 +895,113 @@ export class SSOAuthEntry extends React.Component<ISSOAuthEntryProps, ISSOAuthEn
     }
 }
 
+interface ConvayAssertionAuthEntryState {
+    /** Whether the Convay window is open and being waited for. */
+    waiting: boolean;
+    /** Why the last attempt did not finish; safe to show. */
+    failure?: string;
+}
+
+/**
+ * Convay tenancy (S-09): confirms who you are with a fresh assertion from Convay, in a popup, for the prompts that
+ * would otherwise ask for a password (removing a device, resetting cross-signing).
+ */
+export class ConvayAssertionAuthEntry extends React.Component<ISSOAuthEntryProps, ConvayAssertionAuthEntryState> {
+    public static LOGIN_TYPE = CONVAY_LOGIN_TYPE;
+
+    private confirmation: Confirmation | null = null;
+
+    public constructor(props: ISSOAuthEntryProps) {
+        super(props);
+        this.state = { waiting: false };
+    }
+
+    public componentDidMount(): void {
+        this.props.onPhaseChange(DEFAULT_PHASE);
+    }
+
+    public componentWillUnmount(): void {
+        this.confirmation?.cancel();
+        this.confirmation = null;
+    }
+
+    private onStartClick = (): void => {
+        const userId = this.props.matrixClient.getSafeUserId();
+        // Opened from the click, so the browser lets the popup through.
+        const confirmation = confirmWithConvay(userId);
+        this.confirmation = confirmation;
+        this.setState({ waiting: true, failure: undefined });
+        confirmation.result.then(
+            (usable) => {
+                if (this.confirmation !== confirmation) return;
+                this.confirmation = null;
+                this.setState({ waiting: false });
+                this.props.submitAuthDict({ type: CONVAY_LOGIN_TYPE, ...loginFields(usable) });
+            },
+            (error: Error) => {
+                if (this.confirmation !== confirmation) return;
+                this.confirmation = null;
+                this.setState({
+                    waiting: false,
+                    failure:
+                        error instanceof PopupBlockedError
+                            ? _t("auth|uia|convay_popup_blocked")
+                            : _t("auth|uia|convay_failed"),
+                });
+            },
+        );
+    };
+
+    private onCancelClick = (): void => {
+        if (this.confirmation) {
+            const confirmation = this.confirmation;
+            this.confirmation = null;
+            confirmation.cancel();
+            this.setState({ waiting: false });
+            return;
+        }
+        this.props.onCancel?.();
+    };
+
+    public render(): React.ReactNode {
+        const failure = this.props.errorText || this.state.failure;
+        return (
+            <Fragment>
+                <p>{this.state.waiting ? _t("auth|uia|convay_waiting") : _t("auth|uia|convay_prompt")}</p>
+                {failure && (
+                    <div className="error" role="alert">
+                        {failure}
+                    </div>
+                )}
+                <div className="mx_InteractiveAuthEntryComponents_sso_buttons">
+                    {this.props.busy ? (
+                        <Spinner size={24} />
+                    ) : (
+                        <>
+                            <AccessibleButton
+                                onClick={this.onCancelClick}
+                                kind={
+                                    this.props.continueKind ? `${this.props.continueKind}_outline` : "primary_outline"
+                                }
+                            >
+                                {_t("action|cancel")}
+                            </AccessibleButton>
+                            {!this.state.waiting && (
+                                <AccessibleButton
+                                    onClick={this.onStartClick}
+                                    kind={this.props.continueKind || "primary"}
+                                >
+                                    {_t("auth|continue_with_convay")}
+                                </AccessibleButton>
+                            )}
+                        </>
+                    )}
+                </div>
+            </Fragment>
+        );
+    }
+}
+
 export class FallbackAuthEntry<T extends object> extends React.Component<IAuthEntryProps & T> {
     protected popupWindow: Window | null;
     protected fallbackButton = createRef<HTMLDivElement>();
@@ -1017,6 +1131,8 @@ export interface IStageComponent extends React.ComponentClass<React.PropsWithRef
 }
 
 export default function getEntryComponentForLoginType(loginType: AuthType | CustomAuthType): IStageComponent {
+    // The homeserver's own login type for Convay assertions, which the SDK's enums do not list.
+    if ((loginType as string) === CONVAY_LOGIN_TYPE) return ConvayAssertionAuthEntry;
     switch (loginType) {
         case AuthType.OAuth:
         case CustomAuthType.MasCrossSigningReset:

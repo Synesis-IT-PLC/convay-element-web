@@ -23,6 +23,7 @@ import getEntryComponentForLoginType, {
     CustomAuthType,
     type IStageComponent,
 } from "../views/auth/InteractiveAuthEntryComponents";
+import { assertionPageUrl, CONVAY_LOGIN_TYPE, preferConvayFlows } from "../../utils/tenancy/convayAssertion.ts";
 import Spinner from "../views/elements/Spinner";
 
 export const ERROR_USER_CANCELLED = new Error("User cancelled auth session");
@@ -97,7 +98,8 @@ export default class InteractiveAuthComponent<T> extends React.Component<Interac
         };
 
         this.authLogic = new InteractiveAuth<T>({
-            authData: this.props.authData,
+            // Convay tenancy (S-09): confirm through Convay rather than with a password, when both are offered.
+            authData: preferConvayFlows(this.props.authData),
             doRequest: this.requestCallback,
             busyChanged: this.onBusyChanged,
             inputs: this.props.inputs,
@@ -119,6 +121,8 @@ export default class InteractiveAuthComponent<T> extends React.Component<Interac
                 AuthType.SsoUnstable,
                 AuthType.OAuth,
                 CustomAuthType.MasCrossSigningReset,
+                // Convay tenancy (S-09): confirming with Convay, when it is configured.
+                ...(assertionPageUrl() ? [CONVAY_LOGIN_TYPE] : []),
             ],
         });
     }

@@ -5,64 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type BrowserContext, type Page } from "@playwright/test";
-
 import { test, expect, tenancySkipReason } from "../../plugins/tenancy";
+import {
+    CONVAY_PAGE,
+    consoleOf,
+    convaySignIn,
+    loginResponsesOf,
+    standInForConvay,
+    webStorageOf,
+} from "../../plugins/tenancy/convay";
 import { type ConvaySynapseContainer } from "../../testcontainers/convay-tenancy";
-
-/** Convay's assertion page in these tests; the browser never reaches it, the test answers for it. */
-const CONVAY_PAGE = "https://convay.test/chat/assertion";
-
-/**
- * The app config that turns sign-in with Convay on. Chat web's own config key, which the shared Playwright config
- * type does not list.
- */
-const convaySignIn = { convay_sign_in: { assertion_url: CONVAY_PAGE } } as Record<string, unknown>;
-
-/** What the stand-in for Convay's page saw and sent back. */
-interface ConvayVisit {
-    challenge: string;
-    state: string;
-    redirectUri: string;
-    assertion: string;
-}
-
-/**
- * Answers for Convay's assertion page as Convay would for `userId`: signs an assertion bound to the challenge and
- * sends the browser back to `redirect_uri` with it in the fragment.
- */
-async function standInForConvay(
-    context: BrowserContext,
-    homeserver: ConvaySynapseContainer,
-    userId: () => string,
-): Promise<ConvayVisit[]> {
-    const visits: ConvayVisit[] = [];
-    await context.route(`${CONVAY_PAGE}?*`, async (route) => {
-        const asked = new URL(route.request().url()).searchParams;
-        const visit = {
-            challenge: asked.get("challenge")!,
-            state: asked.get("state")!,
-            redirectUri: asked.get("redirect_uri")!,
-            assertion: homeserver.assertionSigner.sign(userId(), asked.get("challenge")!),
-        };
-        visits.push(visit);
-        const back = new URLSearchParams({ convay_assertion: visit.assertion, convay_state: visit.state });
-        await route.fulfill({ status: 302, headers: { location: `${visit.redirectUri}#${back}` } });
-    });
-    return visits;
-}
-
-/** Everything the page logs to the console, as one string. */
-function consoleOf(page: Page): () => string {
-    const lines: string[] = [];
-    page.on("console", (message) => lines.push(message.text()));
-    return () => lines.join("\n");
-}
-
-/** What the page keeps in local and session storage, as one string. */
-async function webStorageOf(page: Page): Promise<string> {
-    return page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
-}
 
 test.describe("Signing in with Convay (S-04)", () => {
     test.skip(tenancySkipReason !== null, tenancySkipReason ?? "");
@@ -77,6 +29,7 @@ test.describe("Signing in with Convay (S-04)", () => {
         const homeserver = _homeserver as ConvaySynapseContainer;
         const visits = await standInForConvay(context, homeserver, () => organizations.colleague.userId);
         const logged = consoleOf(page);
+        const loginResponses = loginResponsesOf(page);
 
         await page.goto("/#/login");
         await page.getByRole("button", { name: "Continue with Convay" }).click();
@@ -97,6 +50,45 @@ test.describe("Signing in with Convay (S-04)", () => {
         expect(stored).not.toContain("mx_convay_sign_in");
         expect(logged()).not.toContain(visit.assertion);
         expect(logged()).not.toContain(visit.assertion.split(".")[1]);
+        // Nor the session it was exchanged for.
+        expect(loginResponses()).toHaveLength(2);
+        for (const secret of loginResponses()) expect(logged()).not.toContain(secret);
+    });
+
+    test("a link carrying another homeserver, a login token or a password has no effect", async ({
+        page,
+        homeserver,
+        organizations,
+    }) => {
+        const elsewhere: string[] = [];
+        const logins: string[] = [];
+        const flowsFrom: string[] = [];
+        page.on("request", (request) => {
+            const url = new URL(request.url());
+            if (url.hostname.endsWith("evil.test")) elsewhere.push(request.url());
+            if (!url.pathname.endsWith("/login")) return;
+            if (request.method() === "POST") logins.push(request.url());
+            else flowsFrom.push(url.origin);
+        });
+        await page.context().route("https://*.evil.test/**", (route) => route.abort());
+
+        const params = new URLSearchParams({
+            hs_url: "https://hs.evil.test",
+            is_url: "https://is.evil.test",
+            loginToken: "syl_ready_made_session",
+            access_token: "syt_ready_made_session",
+            user_id: organizations.colleague.userId,
+            username: organizations.colleague.userId,
+            password: "password",
+        });
+        await page.goto(`/?${params}#/login`);
+
+        // Still the configured homeserver's sign-in page, and nobody signed in.
+        await expect(page.getByRole("button", { name: "Continue with Convay" })).toBeVisible();
+        expect(flowsFrom).toContain(new URL(homeserver.baseUrl).origin);
+        expect(await page.evaluate(() => localStorage.getItem("mx_user_id"))).toBeNull();
+        expect(logins).toEqual([]);
+        expect(elsewhere).toEqual([]);
     });
 
     test("a sign-in link made elsewhere signs nobody in", async ({ page, _homeserver, organizations }) => {
@@ -144,7 +136,7 @@ test.describe("Signing in with Convay (S-04)", () => {
     });
 });
 
-test.describe("Confirming with Convay (S-09)", () => {
+test.describe("Confirming with Convay where a password is offered too (S-09)", () => {
     test.skip(tenancySkipReason !== null, tenancySkipReason ?? "");
     test.use({ displayName: "Alice", config: convaySignIn });
 

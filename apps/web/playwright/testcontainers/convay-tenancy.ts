@@ -5,7 +5,6 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { SynapseContainer as BaseSynapseContainer } from "@element-hq/element-web-playwright-common/lib/testcontainers/index.js";
 import { GenericContainer } from "testcontainers";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -13,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as YAML from "yaml";
+
+import { SynapseContainer } from "./synapse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -123,7 +124,7 @@ async function buildImage(moduleDir: string): Promise<string> {
  * A Synapse 1.166.0 testcontainer running the Convay tenancy module in enforce mode, with the server settings of
  * the module's `config/tenancy.yaml` and its admin API turned on. Build it with {@link ConvaySynapseContainer.create}.
  */
-export class ConvaySynapseContainer extends BaseSynapseContainer {
+export class ConvaySynapseContainer extends SynapseContainer {
     /** The admin API's secrets, for {@link TenancyAdmin}. */
     public readonly secrets: Record<SecretName, string>;
     /** Signs sign-in assertions the module accepts (P-11). */

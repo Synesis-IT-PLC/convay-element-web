@@ -15,8 +15,9 @@ const DOCKER_IMAGE =
  * updated periodically by the `playwright-image-updates.yaml` workflow.
  */
 export class SynapseContainer extends BaseSynapseContainer {
-    public constructor() {
-        super(DOCKER_IMAGE);
+    /** @param image - The Synapse image; the pinned one by default. */
+    public constructor(image: string = DOCKER_IMAGE) {
+        super(image);
         // Synapse advertises the `m.preview_url` capability based on `url_preview_enabled`, and the client hides
         // URL previews when it is disabled. Tests mock the preview responses, so block every IP range to ensure
         // Synapse never fetches a real URL.

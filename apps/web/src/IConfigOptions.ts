@@ -23,6 +23,14 @@ export interface ConfigOptions extends WebConfigJson {
      * This is not a real config field, we're just abusing the config structure to pass around a validated server config
      */
     validated_server_config?: ValidatedServerConfig;
+
+    /**
+     * Convay tenancy (S-04, S-09): signing in and confirming with a Convay sign-in assertion. Absent: not set up.
+     */
+    convay_sign_in?: {
+        /** Convay's assertion page (https). See utils/tenancy/convayAssertion.ts for what it is sent and returns. */
+        assertion_url: string;
+    };
 }
 
 /**

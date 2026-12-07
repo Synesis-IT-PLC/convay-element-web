@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { type ReactNode } from "react";
-import { type MatrixClient, createClient, SSOAction, decodeBase64 } from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, type MatrixError, createClient, SSOAction, decodeBase64 } from "matrix-js-sdk/src/matrix";
 import { type AESEncryptedSecretStoragePayload } from "matrix-js-sdk/src/types";
 import { logger } from "matrix-js-sdk/src/logger";
 
@@ -71,6 +71,13 @@ import { clearUploadedMediaCache } from "./utils/UploadedMediaCache";
 import { CallStatusListener } from "./CallStatusListener.ts";
 import { CallStore } from "./stores/CallStore.ts";
 import { ModuleApi } from "./modules/Api.ts";
+import {
+    completeSignIn,
+    CONVAY_LOGIN_TYPE,
+    ConvaySignInError,
+    loginFields,
+    startSignIn,
+} from "./utils/tenancy/convayAssertion.ts";
 
 const HOMESERVER_URL_KEY = "mx_hs_url";
 const ID_SERVER_URL_KEY = "mx_is_url";
@@ -405,6 +412,51 @@ export function attemptTokenLogin(
             logger.error("Failed to log in with login token:", error);
             return false;
         });
+}
+
+/**
+ * Convay tenancy (S-04): completes a sign-in with the assertion Convay sent back, if the app was loaded with one.
+ * The assertion was taken out of the address at load; a failure offers to start again at Convay.
+ *
+ * @param hsUrl - The homeserver to sign in to.
+ * @param isUrl - The identity server to use with it.
+ * @param defaultDeviceDisplayName - The name for the new session.
+ * @returns Whether the sign-in completed; the credentials are then in storage.
+ */
+export async function attemptConvayAssertionLogin(
+    hsUrl: string,
+    isUrl: string | undefined,
+    defaultDeviceDisplayName?: string,
+): Promise<boolean> {
+    let usable;
+    try {
+        usable = completeSignIn();
+    } catch (e) {
+        // The message names the reason, never the assertion.
+        logger.warn("Not signing in with the Convay assertion:", (e as Error).message);
+        onFailedDelegatedAuthLogin(_t("auth|convay_sign_in_failed"), () => void startSignIn());
+        return false;
+    }
+    if (!usable) return false;
+
+    logger.log("Signing in with a Convay assertion");
+    try {
+        const creds = await sendLoginRequest(hsUrl, isUrl, CONVAY_LOGIN_TYPE, {
+            ...loginFields(usable),
+            initial_device_display_name: defaultDeviceDisplayName,
+        });
+        await onSuccessfulDelegatedAuthLogin(creds);
+        return true;
+    } catch (error) {
+        // The homeserver's error has a code and a message, never the assertion.
+        logger.error("Failed to sign in with a Convay assertion:", (error as { errcode?: string }).errcode ?? error);
+        const description =
+            error instanceof ConvaySignInError
+                ? _t("auth|convay_sign_in_failed")
+                : messageForLoginError(error as MatrixError, { hsUrl, hsName: hsUrl });
+        onFailedDelegatedAuthLogin(description, () => void startSignIn());
+        return false;
+    }
 }
 
 /**

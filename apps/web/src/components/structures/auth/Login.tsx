@@ -33,6 +33,7 @@ import { type ValidatedServerConfig } from "../../../utils/ValidatedServerConfig
 import { filterBoolean } from "../../../utils/arrays";
 import { startOAuthLogin } from "../../../utils/oauth/authorize";
 import { ModuleApi } from "../../../modules/Api.ts";
+import { assertionPageUrl, CONVAY_LOGIN_TYPE, startSignIn } from "../../../utils/tenancy/convayAssertion.ts";
 
 interface IProps {
     serverConfig: ValidatedServerConfig;
@@ -121,6 +122,8 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
             "m.login.cas": () => this.renderSsoStep("cas"),
             "m.login.sso": () => this.renderSsoStep("sso"),
             "oauthNativeFlow": () => this.renderOAuth2Step(),
+            // Convay tenancy (S-04): offered when the homeserver takes Convay assertions and Convay is configured.
+            [CONVAY_LOGIN_TYPE]: () => this.renderConvayStep(),
         };
     }
 
@@ -389,6 +392,10 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
     private isSupportedFlow = (flow: ClientLoginFlow): boolean => {
         // technically the flow can have multiple steps, but no one does this
         // for login and loginLogic doesn't support it so we can ignore it.
+        if (flow.type === CONVAY_LOGIN_TYPE && !assertionPageUrl()) {
+            logger.log("Skipping the Convay sign-in: convay_sign_in.assertion_url is not configured");
+            return false;
+        }
         if (!this.stepRendererMap[flow.type]) {
             logger.log("Skipping flow", flow, "due to unsupported login type", flow.type);
             return false;
@@ -400,7 +407,7 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
         if (!this.state.flows) return null;
 
         // this is the ideal order we want to show the flows in
-        const order = ["oauthNativeFlow", "m.login.password", "m.login.sso"];
+        const order = [CONVAY_LOGIN_TYPE, "oauthNativeFlow", "m.login.password", "m.login.sso"];
 
         const flows = filterBoolean(order.map((type) => this.state.flows?.find((flow) => flow.type === type)));
         return (
@@ -449,6 +456,22 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                 }}
             >
                 {_t("action|continue")}
+            </Button>
+        );
+    };
+
+    private renderConvayStep = (): React.ReactNode => {
+        return (
+            <Button
+                className="mx_Login_fullWidthButton"
+                kind="primary"
+                size="md"
+                disabled={this.isBusy()}
+                onClick={async () => {
+                    await startSignIn();
+                }}
+            >
+                {_t("auth|continue_with_convay")}
             </Button>
         );
     };

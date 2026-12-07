@@ -27,6 +27,7 @@ import Login from "./Login";
 import type BasePlatform from "../../../BasePlatform";
 import * as registerClientUtils from "../../../utils/oauth/registerClient";
 import { ModuleApi } from "../../../modules/Api.ts";
+import * as convayAssertion from "../../../utils/tenancy/convayAssertion.ts";
 
 vi.useRealTimers();
 
@@ -152,6 +153,44 @@ describe("Login", function () {
 
         const ssoButton = container.querySelector(".mx_SSOButton");
         expect(ssoButton).toBeTruthy();
+    });
+
+    describe("Convay sign-in (S-04)", () => {
+        const flows = { flows: [{ type: "m.login.password" }, { type: "com.convay.login.assertion" }] };
+
+        it("offers Continue with Convay first when the server takes assertions and Convay is set up", async () => {
+            SdkConfig.add({ convay_sign_in: { assertion_url: "https://convay.example.com/assertion" } });
+            mockClient.loginFlows.mockResolvedValue(flows);
+            const start = vi.spyOn(convayAssertion, "startSignIn").mockResolvedValue(true);
+
+            getComponent();
+            await waitForElementToBeRemoved(() => screen.queryAllByLabelText("Loading…"));
+
+            const button = screen.getByRole("button", { name: "Continue with Convay" });
+            expect(button.compareDocumentPosition(screen.getByRole("textbox", { name: "Username" }))).toBe(
+                Node.DOCUMENT_POSITION_FOLLOWING,
+            );
+            fireEvent.click(button);
+            expect(start).toHaveBeenCalled();
+        });
+
+        it("does not offer it when Convay is not set up", async () => {
+            mockClient.loginFlows.mockResolvedValue(flows);
+
+            getComponent();
+            await waitForElementToBeRemoved(() => screen.queryAllByLabelText("Loading…"));
+
+            expect(screen.queryByRole("button", { name: "Continue with Convay" })).toBeNull();
+        });
+
+        it("does not offer it when the server does not take assertions", async () => {
+            SdkConfig.add({ convay_sign_in: { assertion_url: "https://convay.example.com/assertion" } });
+
+            getComponent();
+            await waitForElementToBeRemoved(() => screen.queryAllByLabelText("Loading…"));
+
+            expect(screen.queryByRole("button", { name: "Continue with Convay" })).toBeNull();
+        });
     });
 
     it("should show both SSO button and username+password if both are available", async () => {

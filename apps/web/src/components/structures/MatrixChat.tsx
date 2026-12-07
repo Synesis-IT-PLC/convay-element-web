@@ -348,12 +348,21 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
             this.getFragmentAfterLogin(),
         );
 
+        // Convay tenancy (S-04): or the assertion Convay sent back, taken out of the address at load.
+        const convaySignedIn =
+            !delegatedAuthSucceeded &&
+            (await Lifecycle.attemptConvayAssertionLogin(
+                this.getServerProperties().serverConfig.hsUrl,
+                this.getServerProperties().serverConfig.isUrl,
+                this.props.defaultDeviceDisplayName,
+            ));
+
         // remove the loginToken or auth code from the URL regardless
         if (!!this.props.urlParams.legacy_sso || !!this.props.urlParams.oauth2) {
             this.props.onTokenLoginCompleted(this.props.urlParams, this.getFragmentAfterLogin());
         }
 
-        if (delegatedAuthSucceeded) {
+        if (delegatedAuthSucceeded || convaySignedIn) {
             // token auth/OIDC worked! Time to fire up the client.
             this.tokenLogin = true;
 

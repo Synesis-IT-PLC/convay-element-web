@@ -25,6 +25,47 @@ const SECRET_NAMES = ["provisioning_token", "policy_token", "operator_token", "i
 type SecretName = (typeof SECRET_NAMES)[number];
 const SECRETS_DIR = "/data/convay-secrets";
 
+/** Where the container keeps the public key Convay's sign-in assertions are checked with (P-11). */
+const ASSERTION_KEY_FILE = "/data/convay-assertion-key.pem";
+
+/** Who the test's sign-in assertions say they are from and for, as the module's `assertion_login` names them. */
+const ASSERTION_ISSUER = "convay-e2e";
+const ASSERTION_AUDIENCE = "chat-web-e2e";
+
+/**
+ * Signs Convay sign-in assertions (P-11) the way Convay does, with a key the container's module trusts: an
+ * Ed25519 JWT naming the person and bound to the browser's challenge.
+ */
+export class ConvayAssertionSigner {
+    public static readonly KEY_ID = "e2e";
+
+    public constructor(private readonly privateKey: crypto.KeyObject) {}
+
+    /**
+     * An assertion for one sign-in or confirmation.
+     *
+     * @param userId - The person, as their Matrix user ID.
+     * @param challenge - The challenge Chat web sent: base64url(SHA-256(verifier)).
+     */
+    public sign(userId: string, challenge: string): string {
+        const now = Math.floor(Date.now() / 1000);
+        const part = (o: object): string => Buffer.from(JSON.stringify(o)).toString("base64url");
+        const input = [
+            part({ alg: "EdDSA", typ: "JWT", kid: ConvayAssertionSigner.KEY_ID }),
+            part({
+                iss: ASSERTION_ISSUER,
+                aud: ASSERTION_AUDIENCE,
+                sub: userId,
+                iat: now,
+                exp: now + 60,
+                jti: crypto.randomBytes(18).toString("base64url"),
+                challenge,
+            }),
+        ].join(".");
+        return `${input}.${crypto.sign(null, Buffer.from(input), this.privateKey).toString("base64url")}`;
+    }
+}
+
 /**
  * The checkout of the Convay tenancy module (convay-chat-tenancy) the tests run against: `CONVAY_TENANCY_DIR`, or
  * the folder beside this repository. Null when there is none, and the tenancy tests are skipped, with a warning.
@@ -85,12 +126,16 @@ async function buildImage(moduleDir: string): Promise<string> {
 export class ConvaySynapseContainer extends BaseSynapseContainer {
     /** The admin API's secrets, for {@link TenancyAdmin}. */
     public readonly secrets: Record<SecretName, string>;
+    /** Signs sign-in assertions the module accepts (P-11). */
+    public readonly assertionSigner: ConvayAssertionSigner;
 
     private constructor(image: string, moduleDir: string) {
         super(image);
         this.secrets = Object.fromEntries(
             SECRET_NAMES.map((name) => [name, crypto.randomBytes(32).toString("base64url")]),
         ) as Record<SecretName, string>;
+        const keys = crypto.generateKeyPairSync("ed25519");
+        this.assertionSigner = new ConvayAssertionSigner(keys.privateKey);
 
         // The module refuses secret files that others can read. Synapse runs as root here, so the files stay
         // root-owned and private.
@@ -101,6 +146,13 @@ export class ConvaySynapseContainer extends BaseSynapseContainer {
                 mode: 0o600,
             })),
         );
+        this.withCopyContentToContainer([
+            {
+                target: ASSERTION_KEY_FILE,
+                content: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+                mode: 0o644,
+            },
+        ]);
 
         // tenancy.yaml is loaded as a second config file on the servers; Synapse merges top-level keys, so
         // merging them here gives the same result.
@@ -117,6 +169,12 @@ export class ConvaySynapseContainer extends BaseSynapseContainer {
                     admin_api: Object.fromEntries(
                         SECRET_NAMES.map((name) => [`${name}_file`, `${SECRETS_DIR}/${name}`]),
                     ),
+                    // Signing in and confirming with a Convay assertion (P-11, S-04, S-09).
+                    assertion_login: {
+                        issuer: ASSERTION_ISSUER,
+                        audience: ASSERTION_AUDIENCE,
+                        keys: { [ConvayAssertionSigner.KEY_ID]: ASSERTION_KEY_FILE },
+                    },
                 },
             },
         ]);

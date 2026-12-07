@@ -167,9 +167,12 @@ export class ConvaySynapseContainer extends SynapseContainer {
                 config: {
                     // Every organization is walled off, whatever mode the registry holds for it.
                     enforcement_floor: "enforce",
-                    admin_api: Object.fromEntries(
-                        SECRET_NAMES.map((name) => [`${name}_file`, `${SECRETS_DIR}/${name}`]),
-                    ),
+                    admin_api: {
+                        ...Object.fromEntries(SECRET_NAMES.map((name) => [`${name}_file`, `${SECRETS_DIR}/${name}`])),
+                        // The tests call the admin API from the host, which Synapse sees as a Docker network
+                        // address; the module's default is this machine only (S-15).
+                        allowed_addresses: ["127.0.0.1/32", "::1/128", "172.16.0.0/12", "192.168.0.0/16"],
+                    },
                     // Signing in and confirming with a Convay assertion (P-11, S-04, S-09).
                     assertion_login: {
                         issuer: ASSERTION_ISSUER,

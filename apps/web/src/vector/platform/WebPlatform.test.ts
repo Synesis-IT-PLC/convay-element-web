@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { vi, describe, it, expect, afterAll, beforeEach } from "vitest";
+import { vi, describe, it, expect, afterAll, afterEach, beforeEach } from "vitest";
 import fetchMock from "@fetch-mock/vitest";
 import { emitPromise } from "test-utils/utilities";
 import { tearDownAfterTest } from "test-utils";
@@ -20,6 +20,7 @@ import WebPlatform from "./WebPlatform";
 import ToastStore from "../../stores/ToastStore.ts";
 import defaultDispatcher from "../../dispatcher/dispatcher.ts";
 import { Action } from "../../dispatcher/actions.ts";
+import { collectReturned, takeFromAddress } from "../../utils/tenancy/convayReturn.ts";
 
 describe("WebPlatform", () => {
     /** The active service worker, as resolved by `navigator.serviceWorker.ready`. */
@@ -300,6 +301,52 @@ describe("WebPlatform", () => {
                 expect(showUpdate).not.toHaveBeenCalled();
                 expect(showNoUpdate).not.toHaveBeenCalled();
             });
+        });
+    });
+
+    describe("startUpdater()", () => {
+        const prodVersion = "1.10.13";
+        const update = (): ReturnType<typeof vi.spyOn> =>
+            vi.spyOn(ToastStore.sharedInstance(), "addOrReplaceToast").mockImplementation(() => {});
+
+        function load(href: string): void {
+            const url = new URL(href);
+            Object.defineProperty(window, "location", {
+                value: { href, hash: url.hash, pathname: url.pathname, search: url.search },
+                writable: true,
+            });
+            takeFromAddress(window.location, { state: null, replaceState: vi.fn() } as unknown as History);
+        }
+
+        afterEach(() => {
+            load("https://chat.example/");
+            collectReturned();
+        });
+
+        it("reloads at once to an update found at load", async () => {
+            // @ts-ignore
+            WebPlatform.VERSION = "0.0.0";
+            fetchMock.getOnce("end:/version", prodVersion);
+            load("https://chat.example/");
+            const toast = update();
+
+            tearDownAfterTest(new WebPlatform()).startUpdater();
+
+            await vi.waitFor(() => expect(window.location.href).toBe(`https://chat.example/?updated=${prodVersion}`));
+            expect(toast).not.toHaveBeenCalled();
+        });
+
+        it("S-04: offers the update instead of reloading while a sign-in with Convay is underway", async () => {
+            // @ts-ignore
+            WebPlatform.VERSION = "0.0.0";
+            fetchMock.getOnce("end:/version", prodVersion);
+            load("https://chat.example/#convay_assertion=a.b.c&convay_state=s1");
+            const toast = update();
+
+            tearDownAfterTest(new WebPlatform()).startUpdater();
+
+            await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+            expect(window.location.href).toBe("https://chat.example/#convay_assertion=a.b.c&convay_state=s1");
         });
     });
 

@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectReturned, parseReturn, takeFromAddress } from "./convayReturn";
+import { collectReturned, isSignInFromConvayUnderway, parseReturn, takeFromAddress } from "./convayReturn";
 
 describe("parseReturn", () => {
     it("reads the assertion and state from a fragment, with or without its #", () => {
@@ -43,6 +43,21 @@ describe("takeFromAddress", () => {
         expect(window.history.length).toBe(length); // replaced, not pushed
         expect(collectReturned()).toEqual({ assertion: "a.b.c", state: "s1" });
         expect(collectReturned()).toBeNull();
+    });
+
+    it("says a sign-in is underway for the whole page load that brought an assertion back", () => {
+        window.history.replaceState(null, "", "/#convay_assertion=a.b.c&convay_state=s1");
+        takeFromAddress();
+        expect(isSignInFromConvayUnderway()).toBe(true);
+        collectReturned();
+        expect(isSignInFromConvayUnderway()).toBe(true);
+
+        window.history.replaceState(null, "", "/#/home");
+        takeFromAddress();
+        expect(isSignInFromConvayUnderway()).toBe(false);
+        window.history.replaceState(null, "", "/#convay_assertion=a.b.c");
+        takeFromAddress();
+        expect(isSignInFromConvayUnderway()).toBe(false);
     });
 
     it("strips a half-formed return too, and hands nothing over", () => {

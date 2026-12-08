@@ -22,6 +22,7 @@ import { GenericToast } from "@element-hq/web-shared-components";
 import SdkConfig from "../../SdkConfig.ts";
 import type { ActionPayload } from "../../dispatcher/payloads.ts";
 import * as SessionLock from "../../utils/SessionLock.ts";
+import { isSignInFromConvayUnderway } from "../../utils/tenancy/convayReturn.ts";
 
 const POKE_RATE_MS = 10 * 60 * 1000; // 10 min
 
@@ -189,6 +190,13 @@ export default class WebPlatform extends BasePlatform {
                 console.log("Update reloaded but still on an old version, stopping");
                 // We just reloaded already and are still on the old version!
                 // Show the toast rather than reload in a loop.
+                showUpdateToast(version, newVersion);
+                return;
+            }
+            if (isSignInFromConvayUnderway()) {
+                // Convay tenancy (S-04): a reload now would lose the sign-in Convay just sent back, which only this
+                // page holds. Offer the update instead.
+                console.log("Update available, but not reloading during a sign-in with Convay");
                 showUpdateToast(version, newVersion);
                 return;
             }

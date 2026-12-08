@@ -132,6 +132,16 @@ describe("JitsiCall", () => {
             expect(Call.get(room)).toBeInstanceOf(JitsiCall);
         });
 
+        it("finds no Jitsi call when Element Call is the only call path (C-04)", async () => {
+            await JitsiCall.create(room);
+            SdkConfig.add({ element_call: { use_exclusively: true } });
+            try {
+                expect(JitsiCall.get(room)).toBeNull();
+            } finally {
+                SdkConfig.reset();
+            }
+        });
+
         it("ignores terminated calls", async () => {
             await JitsiCall.create(room);
 

@@ -454,6 +454,24 @@ describe("RoomHeader", () => {
             expect(dispatcherSpy).toHaveBeenCalledWith(expect.objectContaining({ view_call: true }));
         });
 
+        it("offers only Element Call, even with a Jitsi widget in the room, when it is the only call path (C-04)", async () => {
+            const user = userEvent.setup();
+            mockRoomMembers(room, 3);
+            SdkConfig.add({ element_call: { use_exclusively: true } });
+            vi.spyOn(room.currentState, "mayClientSendStateEvent").mockReturnValue(true);
+            vi.spyOn(WidgetStore.instance, "getApps").mockReturnValue([{ type: "m.jitsi" } as IApp]);
+            const placeCall = vi.spyOn(SDKContextClass.instance.legacyCallHandler, "placeCall");
+            const dispatcherSpy = vi.spyOn(dispatcher, "dispatch").mockImplementation(() => {});
+
+            render(<RoomHeader room={room} />, getWrapper());
+            await user.click(screen.getByRole("button", { name: "Video call" }));
+
+            // No choice between Element Call and Jitsi: the call opens straight away in Element Call.
+            expect(screen.queryByRole("menu")).toBeNull();
+            expect(dispatcherSpy).toHaveBeenCalledWith(expect.objectContaining({ view_call: true }));
+            expect(placeCall).not.toHaveBeenCalled();
+        });
+
         describe("while connected to a call", () => {
             /** A connected call that is an `ElementCall`, as the React component transport requires. */
             const connectedElementCall = (): Call =>

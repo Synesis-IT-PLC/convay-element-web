@@ -10,15 +10,29 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"settings": {"navigation": {"disableChildFrameNavigation": true }}}
 
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { waitFor } from "test-utils-rtl";
 
 import WidgetUtils from "../utils/WidgetUtils";
 import { setUpCommandTest } from "./__mocks__";
 import { WidgetType } from "../widgets/WidgetType";
+import SdkConfig from "../SdkConfig";
 
 describe("/addwidget", () => {
     const roomId = "!room:example.com";
+
+    afterEach(() => {
+        SdkConfig.reset();
+    });
+
+    it("is not offered when Element Call is the only call path (C-04)", () => {
+        const { client, command } = setUpCommandTest(roomId, `/addwidget`);
+        expect(command.isEnabled(client, roomId)).toBe(true);
+
+        SdkConfig.add({ element_call: { use_exclusively: true } });
+
+        expect(command.isEnabled(client, roomId)).toBe(false);
+    });
 
     it("should parse html iframe snippets", async () => {
         vi.spyOn(WidgetUtils, "canUserModifyWidgets").mockReturnValue(true);

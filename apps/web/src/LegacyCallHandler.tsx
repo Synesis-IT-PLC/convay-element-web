@@ -254,6 +254,12 @@ export default class LegacyCallHandler extends TypedEventEmitter<LegacyCallHandl
         if (!MatrixClientPeg.get()?.supportsVoip()) {
             return;
         }
+        // Convay (C-04): when Element Call is the only call path, a one-to-one call from another client is not
+        // offered to the user. It stops ringing on the caller's side when it times out.
+        if (SdkConfig.get("element_call").use_exclusively) {
+            logger.info(`Ignoring incoming legacy call ${call.callId}: Element Call is the only call path`);
+            return;
+        }
 
         const mappedRoomId = this.roomIdForCall(call);
         if (!mappedRoomId) return;
@@ -742,6 +748,12 @@ export default class LegacyCallHandler extends TypedEventEmitter<LegacyCallHandl
     }
 
     public async placeCall(roomId: string, type: CallType, transferee?: MatrixCall): Promise<void> {
+        // Convay (C-04): when Element Call is the only call path, no one-to-one or Jitsi call is placed, whatever
+        // asks for one (a call-back button, a transfer, the dial pad).
+        if (SdkConfig.get("element_call").use_exclusively) {
+            logger.warn(`Not placing a legacy or Jitsi call in ${roomId}: Element Call is the only call path`);
+            return;
+        }
         const cli = MatrixClientPeg.safeGet();
         const room = cli.getRoom(roomId);
         if (!room) {

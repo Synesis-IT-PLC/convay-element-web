@@ -185,6 +185,11 @@ export const useRoomCall = (
     const callOptions = useMemo((): PlatformCallType[] => {
         const options: PlatformCallType[] = [];
         if (!SdkConfig.get("element_call").disable) {
+            // Convay (C-04): with use_exclusively in the config, Element Call is the only call path. A Jitsi widget
+            // already in the room does not bring Jitsi or one-to-one calls back.
+            if (sdkConfigEcOnly) {
+                return [PlatformCallType.ElementCall];
+            }
             if (useElementCallExclusively && !hasJitsiWidget) {
                 return [PlatformCallType.ElementCall];
             }
@@ -209,6 +214,7 @@ export const useRoomCall = (
         hasGroupCall,
         mayCreateElementCalls,
         useElementCallExclusively,
+        sdkConfigEcOnly,
         groupCall?.widget.type,
     ]);
 

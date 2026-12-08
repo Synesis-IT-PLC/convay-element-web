@@ -375,6 +375,8 @@ export class JitsiCall extends Call {
     }
 
     public static get(room: Room): JitsiCall | null {
+        // Convay (C-04): no Jitsi call when Element Call is the only call path.
+        if (SdkConfig.get("element_call").use_exclusively) return null;
         // Only supported in video rooms
         if (room.isElementVideoRoom()) {
             const apps = WidgetStore.instance.getApps(room.roomId);

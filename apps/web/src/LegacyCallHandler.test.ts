@@ -461,6 +461,15 @@ describe("LegacyCallHandler without third party protocols", () => {
         expect(callHandler.roomIdForCall(fakeCall!)).toEqual(NATIVE_ROOM_ALICE);
     });
 
+    it("places no call when Element Call is the only call path (C-04)", async () => {
+        SdkConfig.add({ element_call: { use_exclusively: true } });
+
+        await callHandler.placeCall(NATIVE_ROOM_ALICE, CallType.Voice);
+
+        expect(fakeCall).toBeNull();
+        expect(callHandler.getCallForRoom(NATIVE_ROOM_ALICE)).toBeNull();
+    });
+
     describe("incoming calls", () => {
         const roomId = "test-room-id";
 
@@ -514,6 +523,18 @@ describe("LegacyCallHandler without third party protocols", () => {
 
             // call added to call map
             expect(callHandler.getCallForRoom(roomId)).toEqual(call);
+        });
+
+        it("ignores incoming calls when Element Call is the only call path (C-04)", () => {
+            SdkConfig.add({ element_call: { use_exclusively: true } });
+            const call = new MatrixCall({
+                client: MatrixClientPeg.safeGet(),
+                roomId,
+            });
+
+            MatrixClientPeg.safeGet().emit(CallEventHandlerEvent.Incoming, call);
+
+            expect(callHandler.getCallForRoom(roomId)).toBeNull();
         });
 
         it("rings when incoming call state is ringing and notifications set to ring", async () => {

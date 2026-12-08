@@ -544,6 +544,8 @@ export const Commands = [
         isEnabled: (cli) =>
             SettingsStore.getValue(UIFeature.Widgets) &&
             shouldShowComponent(UIComponent.AddIntegrations) &&
+            // Convay (C-04): a widget added by hand could be a Jitsi or other call widget.
+            !SdkConfig.get("element_call").use_exclusively &&
             !isCurrentLocalRoom(cli),
         runFn: function (cli, roomId, threadId, widgetUrl) {
             if (!widgetUrl) {

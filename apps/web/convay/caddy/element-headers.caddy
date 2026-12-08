@@ -6,15 +6,12 @@
 #
 #     import /etc/caddy/convay-element-headers.caddy <homeserver origin> <policy header> <HSTS max-age>
 #
-#   homeserver origin  the only place the app talks to, e.g. https://matrix-v1-166.convay.com. Besides it, the
-#                      app may ask Element's public Jitsi server (the fallback until the Jitsi decision) whether
-#                      it wants a sign-in token before a group call.
+#   homeserver origin  the only place the app talks to, e.g. https://matrix-v1-166.convay.com
 #   policy header      Content-Security-Policy-Report-Only while trying it, then Content-Security-Policy
 #   HSTS max-age       in seconds; short while trying it (86400), then a year (31536000)
 #
 # Every page on the host gets a content security policy; they share the app's storage, sessions included:
 #   - the app's page: its own policy, applied together with the one in index.html (a browser enforces both)
-#   - jitsi.html, the group call widget: may frame only Element's public Jitsi server
 #   - every other page and file (usercontent/, mobile_guide/, static/, widgets/, the service worker and other
 #     workers): scripts, styles and workers from the host only, requests to the host and the homeserver only.
 #     usercontent/ runs in sandboxed frames, whose origin matches no 'self', so the host is also named
@@ -30,20 +27,18 @@ header {
 	X-XSS-Protection 0
 	Referrer-Policy no-referrer
 	Strict-Transport-Security "max-age={args[2]}; includeSubDomains"
-	# Camera, microphone and screen sharing for calls: the app (one-to-one calls), Element Call (widgets/, same host)
-	# and Jitsi (jitsi.html frames Element's public server until the Jitsi decision). Location for location sharing.
-	# Other powerful features are off.
-	Permissions-Policy `camera=(self "https://meet.element.io"), microphone=(self "https://meet.element.io"), display-capture=(self "https://meet.element.io"), fullscreen=(self "https://meet.element.io"), autoplay=(self "https://meet.element.io"), picture-in-picture=(self), geolocation=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()`
+	# Camera, microphone and screen sharing for calls: Element Call (widgets/, same host), the only call path (C-04).
+	# Location for location sharing. Other powerful features are off.
+	Permissions-Policy `camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), autoplay=(self), picture-in-picture=(self), geolocation=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()`
 }
 
-# Upstream's rageshake decoder page loads scripts from a public CDN. It is left out of Convay's build; this answers
-# for builds that still carry it.
-@convay_retired path /decoder-ring /decoder-ring/*
+# Upstream's rageshake decoder page loads scripts from a public CDN (S-19), and its Jitsi wrapper page starts a call
+# on Element's public Jitsi server; Element Call is the only call path (C-04). Both are left out of Convay's build;
+# this answers for builds that still carry them.
+@convay_retired path /decoder-ring /decoder-ring/* /jitsi.html
 respond @convay_retired 404
 
 @convay_app_page path / /index.html
-@convay_jitsi_page path /jitsi.html
-@convay_other_pages not path / /index.html /jitsi.html
-header @convay_app_page {args[1]} "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: {args[0]}; media-src 'self' blob: data: {args[0]}; font-src 'self' data:; connect-src 'self' blob: {args[0]} https://meet.element.io; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
-header @convay_jitsi_page {args[1]} "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src https://meet.element.io; form-action 'none'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+@convay_other_pages not path / /index.html
+header @convay_app_page {args[1]} "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: {args[0]}; media-src 'self' blob: data: {args[0]}; font-src 'self' data:; connect-src 'self' blob: {args[0]}; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
 header @convay_other_pages {args[1]} "default-src 'none'; script-src 'self' https://{host} blob: 'wasm-unsafe-eval'; style-src 'self' https://{host} 'unsafe-inline'; img-src 'self' https://{host} blob: data: {args[0]}; media-src 'self' https://{host} blob: data: {args[0]}; font-src 'self' https://{host} blob: data:; connect-src 'self' https://{host} blob: {args[0]}; worker-src 'self' https://{host} blob:; child-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'"

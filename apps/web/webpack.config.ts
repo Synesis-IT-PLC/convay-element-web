@@ -129,7 +129,8 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
         entry: {
             "bundle": "./src/vector/index.ts",
             "mobileguide": "./src/vector/mobile_guide/index.ts",
-            "jitsi": "./src/vector/jitsi/index.ts",
+            // Convay (C-04): upstream's Jitsi wrapper page (src/vector/jitsi, jitsi.html) is left out: Element Call
+            // is the only call path.
             "usercontent": "./src/usercontent/index.ts",
             "usercontent-pdf": "./src/usercontent/pdf/index.ts",
             "serviceworker": {
@@ -184,10 +185,6 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                 ? [
                       new TerserPlugin({
                           exclude: [
-                              // Already minified and includes an auto-generated license comment
-                              // that the plugin would otherwise pointlessly extract into a separate
-                              // file. We add the actual license using CopyWebpackPlugin below.
-                              "jitsi_external_api.min.js",
                               // Already minified by Element Call's build process (and Terser has
                               // issues with some Unicode characters found within)
                               // https://github.com/terser/terser/issues/1677
@@ -622,27 +619,12 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                 // HtmlWebpackPlugin will screw up our formatting like the names
                 // of the themes and which chunks we actually care about.
                 inject: false,
-                excludeChunks: [
-                    "mobileguide",
-                    "usercontent",
-                    "usercontent-pdf",
-                    "jitsi",
-                    "serviceworker",
-                    "maplibre.worker",
-                ],
+                excludeChunks: ["mobileguide", "usercontent", "usercontent-pdf", "serviceworker", "maplibre.worker"],
                 minify: false,
                 templateParameters: {
                     og_image_url: ogImageUrl,
                     csp_extra_source: process.env.CSP_EXTRA_SOURCE ?? "",
                 },
-            }),
-
-            // This is the jitsi widget wrapper (embedded, so isolated stack)
-            new HtmlWebpackPlugin({
-                template: "./src/vector/jitsi/index.html",
-                filename: "jitsi.html",
-                minify: false,
-                chunks: ["jitsi"],
             }),
 
             // This is the mobile guide's entry point (separate for faster mobile loading)
@@ -706,8 +688,6 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                 patterns: [
                     "res/apple-app-site-association",
                     { from: ".well-known/**", context: path.resolve(__dirname, "res") },
-                    "res/jitsi_external_api.min.js",
-                    "res/jitsi_external_api.min.js.LICENSE.txt",
                     "res/manifest.json",
                     { from: "themes/**", context: path.resolve(__dirname, "res") },
                     { from: "vector-icons/**", context: path.resolve(__dirname, "res") },

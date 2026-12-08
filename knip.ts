@@ -52,6 +52,8 @@ export default {
                 "playwright/e2e/crypto/test_legacy_indexeddb_cryptostore_dump/load.js",
                 "res/decoder-ring/**",
                 "res/jitsi_external_api.min.js",
+                // Convay (C-04): upstream's Jitsi wrapper page, kept in the tree but left out of the build.
+                "src/vector/jitsi/index.{ts,pcss}!",
                 "res/themes/*/css/*.pcss!",
                 "I18nWebpackPlugin.ts!",
                 "supportedBrowsers.ts!",

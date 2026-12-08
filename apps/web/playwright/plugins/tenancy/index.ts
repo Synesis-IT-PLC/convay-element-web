@@ -64,11 +64,9 @@ export function hostPolicies(homeserverOrigins: string, appOrigin: string): (pat
     };
     // The paths of the snippet's matchers; its unit test checks them.
     const app = policyOf("convay_app_page");
-    const jitsi = policyOf("convay_jitsi_page");
     const other = policyOf("convay_other_pages");
     return (pagePath) => {
         if (pagePath === "/" || pagePath === "/index.html") return app;
-        if (pagePath === "/jitsi.html") return jitsi;
         return other;
     };
 }
@@ -92,7 +90,7 @@ export const test = base.extend<{ organizations: Organizations }>({
         });
     },
 
-    // S-19: every page of the app (the app itself, usercontent/ frames, jitsi.html, ...) is served with the
+    // S-19: every page of the app (the app itself, usercontent/ frames, ...) is served with the
     // Element host's policy for it, enforced, and any violation in any frame fails the test.
     page: async ({ page, homeserver, baseURL }, use) => {
         const appOrigin = new URL(baseURL!).origin;

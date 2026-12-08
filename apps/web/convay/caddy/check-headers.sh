@@ -40,22 +40,22 @@ for path in / /index.html /jitsi.html /config.json /usercontent/ /usercontent/pd
     headers[$path]="$response"
 done
 
-for path in / /index.html /jitsi.html /config.json /usercontent/ /usercontent/pdf/ /mobile_guide/ /sw.js; do
+for path in / /index.html /config.json /usercontent/ /usercontent/pdf/ /mobile_guide/ /sw.js; do
     check "$path answers 200" "$([ "${status[$path]}" = 200 ] && echo yes || echo no)"
     check "$path HSTS for a year with subdomains" "$(has "$path" '^strict-transport-security: max-age=31536000; includeSubDomains$')"
     check "$path nosniff" "$(has "$path" '^x-content-type-options: nosniff$')"
     check "$path SAMEORIGIN framing" "$(has "$path" '^x-frame-options: SAMEORIGIN$')"
     check "$path no referrer" "$(has "$path" '^referrer-policy: no-referrer$')"
-    check "$path permissions policy" "$(has "$path" '^permissions-policy: camera=\(self "https://meet.element.io"\).*payment=\(\)')"
+    check "$path permissions policy" "$(has "$path" '^permissions-policy: camera=\(self\),.*payment=\(\)')"
     check "$path one policy header" "$([ "$(grep -ciE "^content-security-policy(-report-only)?:" <<<"${headers[$path]}")" = 1 ] && echo yes || echo no)"
     check "$path policy in $policy_header" "$(has "$path" "^$policy_header: default-src 'none';")"
     check "$path no plugins, framed only by the host" "$(has "$path" "object-src 'none'.*frame-ancestors 'self'|frame-ancestors 'self'.*object-src 'none'")"
 done
 
-check "/ talks to the homeserver and Jitsi's server only" "$(has / "connect-src 'self' blob: https://[^ ;]+ https://meet.element.io;")"
-check "/jitsi.html frames Jitsi's server only" "$(has /jitsi.html "frame-src https://meet.element.io;")"
+check "/ talks to the homeserver only" "$(has / "connect-src 'self' blob: https://[^ ;]+;")"
 check "/usercontent/ names the host for its sandboxed frame" "$(has /usercontent/ "script-src 'self' ${origin} blob: 'wasm-unsafe-eval';")"
 check "/decoder-ring/ is gone (404)" "$([ "${status[/decoder-ring/]}" = 404 ] && echo yes || echo no)"
+check "/jitsi.html is gone (404, C-04)" "$([ "${status[/jitsi.html]}" = 404 ] && echo yes || echo no)"
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"

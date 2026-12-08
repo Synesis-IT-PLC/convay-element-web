@@ -18,8 +18,8 @@
 
 `caddy/element-headers.caddy` sets the Element host's headers: a content security policy on every page, transport
 security, referrer policy, framing and a permissions policy. The app's page may load and send nothing except to the
-homeserver; `jitsi.html` may frame only Element's public Jitsi server; every other page and file keeps its scripts
-on the host. Upstream's rageshake decoder page is left out of the build and answers 404.
+homeserver; every other page and file keeps its scripts on the host. Upstream's rageshake decoder page and its Jitsi
+wrapper page (`jitsi.html`; Element Call is the only call path, C-04) are left out of the build and answer 404.
 The snippet is imported inside Element's site block in `/etc/caddy/Caddyfile`, in place of a hand-written
 `header { ... }` block:
 

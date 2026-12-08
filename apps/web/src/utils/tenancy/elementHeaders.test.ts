@@ -33,20 +33,18 @@ function expectOnlySources(policy: Map<string, string[]>, allowed: string[]): vo
 }
 
 const HOMESERVER = "{args[0]}";
-const JITSI = "https://meet.element.io";
 
 describe("Element host headers", () => {
     it("gives every page exactly one policy, in the mode the import names", () => {
         expect(snippet).toMatch(/^@convay_app_page path \/ \/index\.html$/m);
-        expect(snippet).toMatch(/^@convay_jitsi_page path \/jitsi\.html$/m);
-        expect(snippet).toMatch(/^@convay_other_pages not path \/ \/index\.html \/jitsi\.html$/m);
-        for (const matcher of ["convay_app_page", "convay_jitsi_page", "convay_other_pages"]) {
+        expect(snippet).toMatch(/^@convay_other_pages not path \/ \/index\.html$/m);
+        for (const matcher of ["convay_app_page", "convay_other_pages"]) {
             expect([matcher, policyOf(matcher).get("default-src")]).toEqual([matcher, ["'none'"]]);
         }
         // Caddy keeps one header per name: a Content-Security-Policy for every page would take the place of these.
         const everyPage = /^header \{\n([\s\S]*?)^\}/m.exec(snippet)?.[1] ?? "";
         expect(everyPage).not.toMatch(/Content-Security-Policy/);
-        expect(snippet.match(/^header @/gm)).toHaveLength(3);
+        expect(snippet.match(/^header @/gm)).toHaveLength(2);
     });
 
     it("lets the app's page load nothing from elsewhere but the homeserver", () => {
@@ -56,26 +54,12 @@ describe("Element host headers", () => {
         expect(policy.get("base-uri")).toEqual(["'self'"]);
         expect(policy.get("form-action")).toEqual(["'self'"]);
         expect(policy.get("frame-ancestors")).toEqual(["'self'"]);
-        // Only the homeserver is named, and Jitsi's server for the sign-in check before a group call; no wildcard
-        // or plain scheme.
+        // Only the homeserver is named; no wildcard or plain scheme, and no call server but Element Call's (C-04).
         expectOnlySources(
             policy,
-            ["'self'", "'none'", "'unsafe-inline'", "'wasm-unsafe-eval'", "blob:", "data:"].concat(HOMESERVER, JITSI),
+            ["'self'", "'none'", "'unsafe-inline'", "'wasm-unsafe-eval'", "blob:", "data:"].concat(HOMESERVER),
         );
-        expect(policy.get("connect-src")).toEqual(["'self'", "blob:", HOMESERVER, JITSI]);
-        for (const [name, sources] of policy) {
-            if (name !== "connect-src") expect(sources).not.toContain(JITSI);
-        }
-    });
-
-    it("lets the Jitsi widget frame only Element's public Jitsi server", () => {
-        const policy = policyOf("convay_jitsi_page");
-        expect(policy.get("frame-src")).toEqual([JITSI]);
-        expect(policy.get("script-src")).toEqual(["'self'"]);
-        expect(policy.get("connect-src")).toEqual(["'self'"]);
-        expect(policy.get("object-src")).toEqual(["'none'"]);
-        expect(policy.get("frame-ancestors")).toEqual(["'self'"]);
-        expectOnlySources(policy, ["'self'", "'none'", "'unsafe-inline'", "data:", JITSI]);
+        expect(policy.get("connect-src")).toEqual(["'self'", "blob:", HOMESERVER]);
     });
 
     it("keeps scripts and requests of every other page on the host and the homeserver", () => {
@@ -99,11 +83,15 @@ describe("Element host headers", () => {
         ]);
     });
 
-    it("answers 404 for the rageshake decoder page, which the build leaves out", () => {
-        expect(snippet).toMatch(/^@convay_retired path \/decoder-ring \/decoder-ring\/\*$/m);
+    it("answers 404 for the rageshake decoder page and the Jitsi wrapper page, which the build leaves out", () => {
+        expect(snippet).toMatch(/^@convay_retired path \/decoder-ring \/decoder-ring\/\* \/jitsi\.html$/m);
         expect(snippet).toMatch(/^respond @convay_retired 404$/m);
         const webpackConfig = readFileSync(new URL("../../../webpack.config.ts", import.meta.url), "utf8");
         expect(webpackConfig).not.toMatch(/from: "decoder-ring\/\*\*"/);
+        // C-04: no Jitsi page, its script or Jitsi's server anywhere in the build or the headers.
+        expect(webpackConfig).not.toMatch(/"jitsi": "\.\/src\/vector\/jitsi\/index\.ts"|filename: "jitsi\.html"/);
+        expect(webpackConfig).not.toMatch(/res\/jitsi_external_api/);
+        expect(snippet).not.toMatch(/meet\.element\.io/);
     });
 
     it("sets transport security, referrer, framing and content type headers on every page", () => {
@@ -114,11 +102,11 @@ describe("Element host headers", () => {
         expect(snippet).toMatch(/^\tX-XSS-Protection 0$/m);
     });
 
-    it("allows the camera, microphone and screen sharing only to the app and the call pages", () => {
+    it("allows the camera, microphone and screen sharing only to the host's own pages", () => {
         const value = /^\tPermissions-Policy `(.*)`$/m.exec(snippet)?.[1] ?? "";
         const features = new Map(value.split(/,\s*/).map((entry) => entry.split("=") as [string, string]));
         for (const feature of ["camera", "microphone", "display-capture"]) {
-            expect(features.get(feature)).toBe(`(self "${JITSI}")`);
+            expect(features.get(feature)).toBe("(self)");
         }
         expect(features.get("geolocation")).toBe("(self)");
         for (const feature of ["payment", "usb", "serial", "hid", "bluetooth", "midi"]) {

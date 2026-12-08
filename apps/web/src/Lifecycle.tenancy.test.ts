@@ -155,16 +155,37 @@ describe("Lifecycle tenancy rules", () => {
             expect(Modal.createDialog).toHaveBeenCalled();
         });
 
-        it("says so when the homeserver refuses the assertion", async () => {
+        function shownMessage(): unknown {
+            return vi.mocked(Modal.createDialog).mock.calls.at(-1)?.[1]?.description;
+        }
+
+        it("says so when the homeserver refuses the assertion, without speaking of a password", async () => {
             comeBack("s1");
             vi.spyOn(Login, "sendLoginRequest").mockRejectedValue(
-                new MatrixJs.MatrixError({ errcode: "M_FORBIDDEN", error: "Invalid assertion" }, 403),
+                new MatrixJs.MatrixError({ errcode: "M_FORBIDDEN", error: "Invalid username or password" }, 403),
             );
 
             expect(await Lifecycle.attemptConvayAssertionLogin("https://hs.example", undefined)).toBe(false);
 
-            expect(Modal.createDialog).toHaveBeenCalled();
+            expect(shownMessage()).toBe(
+                "The server did not accept this sign-in from Convay. Try again, and if it happens again, ask your " +
+                    "organisation's administrator whether your account has access.",
+            );
             expect(localStorage.getItem("mx_user_id")).toBeNull();
+        });
+
+        it("says the account is deactivated when it is", async () => {
+            comeBack("s1");
+            vi.spyOn(Login, "sendLoginRequest").mockRejectedValue(
+                new MatrixJs.MatrixError(
+                    { errcode: "M_USER_DEACTIVATED", error: "This account has been deactivated" },
+                    403,
+                ),
+            );
+
+            expect(await Lifecycle.attemptConvayAssertionLogin("https://hs.example", undefined)).toBe(false);
+
+            expect(shownMessage()).toBe("This account has been deactivated.");
         });
     });
 });

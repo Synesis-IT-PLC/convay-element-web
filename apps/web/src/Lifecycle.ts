@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { type ReactNode } from "react";
-import { type MatrixClient, type MatrixError, createClient, SSOAction, decodeBase64 } from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, MatrixError, createClient, SSOAction, decodeBase64 } from "matrix-js-sdk/src/matrix";
 import { type AESEncryptedSecretStoragePayload } from "matrix-js-sdk/src/types";
 import { logger } from "matrix-js-sdk/src/logger";
 
@@ -450,13 +450,29 @@ export async function attemptConvayAssertionLogin(
     } catch (error) {
         // The homeserver's error has a code and a message, never the assertion.
         logger.error("Failed to sign in with a Convay assertion:", (error as { errcode?: string }).errcode ?? error);
-        const description =
-            error instanceof ConvaySignInError
-                ? _t("auth|convay_sign_in_failed")
-                : messageForLoginError(error as MatrixError, { hsUrl, hsName: hsUrl });
+        let description;
+        if (error instanceof ConvaySignInError) {
+            description = _t("auth|convay_sign_in_failed");
+        } else if (isRefusedConvaySignIn(error)) {
+            // There is no password to be wrong: the homeserver gives one answer whatever the reason (an expired or
+            // used assertion, an account without access), so as not to tell anyone which.
+            description = _t("auth|convay_sign_in_refused");
+        } else {
+            description = messageForLoginError(error as MatrixError, { hsUrl, hsName: hsUrl });
+        }
         onFailedDelegatedAuthLogin(description, () => void startSignIn());
         return false;
     }
+}
+
+/**
+ * Whether the homeserver refused a Convay sign-in itself, as opposed to a deactivated account, a limit or a
+ * connection failure, which keep their usual messages.
+ */
+function isRefusedConvaySignIn(error: unknown): boolean {
+    if (!(error instanceof MatrixError)) return false;
+    if (error.httpStatus !== 401 && error.httpStatus !== 403) return false;
+    return error.errcode !== "M_USER_DEACTIVATED" && error.errcode !== "M_RESOURCE_LIMIT_EXCEEDED";
 }
 
 /**

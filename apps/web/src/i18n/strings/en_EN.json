@@ -183,6 +183,7 @@
         "continue_with_idp": "Continue with %(provider)s",
         "continue_with_sso": "Continue with %(ssoButtons)s",
         "convay_sign_in_failed": "Signing in with Convay did not finish. Try again from the sign-in page.",
+        "convay_sign_in_refused": "The server did not accept this sign-in from Convay. Try again, and if it happens again, ask your organisation's administrator whether your account has access.",
         "country_dropdown": "Country Dropdown",
         "create_account_prompt": "New here? <a>Create an account</a>",
         "create_account_title": "Create account",

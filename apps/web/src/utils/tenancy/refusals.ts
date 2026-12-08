@@ -56,6 +56,8 @@ export function tenancyRefusalText(err: unknown, subject: RefusalSubject): strin
             return _t("tenancy_refusal|third_party_invite_not_allowed");
         case "CONVAY_UNAVAILABLE":
             return _t("tenancy_refusal|unavailable");
+        case "CONVAY_ORGANIZATION_SUSPENDED":
+            return _t("tenancy_refusal|organization_suspended");
         default:
             return undefined;
     }

@@ -38,6 +38,10 @@ describe("tenancyRefusalText", () => {
         ],
         ["CONVAY_THIRD_PARTY_INVITE_NOT_ALLOWED", "Invitations by email address or phone number are not allowed"],
         ["CONVAY_UNAVAILABLE", "Your organization could not be checked. Please try again later"],
+        [
+            "CONVAY_ORGANIZATION_SUSPENDED",
+            "This organization is suspended, so nothing can be added to or changed in its rooms",
+        ],
     ])("translates %s the same way for a person and a room", (code, text) => {
         expect(tenancyRefusalText(refusal(code), "person")).toBe(text);
         expect(tenancyRefusalText(refusal(code), "room")).toBe(text);

@@ -3293,6 +3293,7 @@
         "not_in_organization_person": "This person is not in your organization, or the user ID does not exist",
         "not_in_organization_room": "This room is not in your organization, or it does not exist",
         "organization_not_held": "You are not a member of the organization this room would belong to",
+        "organization_suspended": "This organization is suspended, so nothing can be added to or changed in its rooms",
         "room_setting_not_allowed": "Your organization only allows rooms that their members alone can find, read and join",
         "third_party_invite_not_allowed": "Invitations by email address or phone number are not allowed",
         "unavailable": "Your organization could not be checked. Please try again later",

@@ -1,11 +1,11 @@
 {
     "default_server_config": {
         "m.homeserver": {
-            "base_url": "https://chatserver.bcc.gov.bd",
-            "server_name": "chatserver.bcc.gov.bd"
+            "base_url": "https://chat.banglameet.gov.bd",
+            "server_name": "chat.banglameet.gov.bd"
         },
         "m.identity_server": {
-            "base_url": "https://identity.bcc.gov.bd"
+            "base_url": "https://identity.banglameet.gov.bd"
         }
     },
     "disable_custom_urls": false,
@@ -23,7 +23,7 @@
         "https://scalar-staging.vector.im/_matrix/integrations/v1",
         "https://scalar-staging.vector.im/api"
     ],
-    "permalink_prefix": "https://message.bcc.gov.bd",
+    "permalink_prefix": "https://message.banglameet.gov.bd",
     "default_widget_container_height": 280,
     "default_country_code": "GB",
     "show_labs_settings": false,
@@ -58,14 +58,14 @@
         "welcomeBackgroundUrl": "themes/convay_auth_bg.png"
     },
     "livekit": {
-        "livekit_service_url": "https://livekit-uct.bcc.gov.bd"
+        "livekit_service_url": "https://livekit.banglameet.bcc.gov.bd"
     },
     "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx",
-    "jwt_validate_url": "https://uct.bcc.gov.bd/services/organizationsettings/v1/authenticate/by-token",
-    "jwt_failure_redirect_url": "https://uct.bcc.gov.bd",
-    "login_api": "https://uct.bcc.gov.bd/services/organizationsettings/v1/authenticate",
-    "auth_pages_redirect_url": "https://uct.bcc.gov.bd",
-    "logout_redirect_url": "https://uct.bcc.gov.bd",
-    "branding_api_base_url": "https://uct.bcc.gov.bd/services/dashboard/api",
-    "file_service_base_url": "https://uct.bcc.gov.bd/services/file-service/file"
+    "jwt_validate_url": "https://banglameet.gov.bd/services/organizationsettings/v1/authenticate/by-token",
+    "jwt_failure_redirect_url": "https://banglameet.gov.bd",
+    "login_api": "https://banglameet.gov.bd/services/organizationsettings/v1/authenticate",
+    "auth_pages_redirect_url": "https://banglameet.gov.bd",
+    "logout_redirect_url": "https://banglameet.gov.bd",
+    "branding_api_base_url": "https://banglameet.gov.bd/services/dashboard/api",
+    "file_service_base_url": "https://banglameet.gov.bd/services/file-service/file"
 }

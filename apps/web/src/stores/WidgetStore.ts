@@ -18,6 +18,7 @@ import ActiveWidgetStore from "../stores/ActiveWidgetStore";
 import WidgetUtils from "../utils/WidgetUtils";
 import { UPDATE_EVENT } from "./AsyncStore";
 import { type IApp } from "../utils/WidgetUtils-types";
+import SdkConfig from "../SdkConfig";
 
 export type { IApp };
 
@@ -99,6 +100,9 @@ export default class WidgetStore extends AsyncStoreWithClient<EmptyObject> {
     };
 
     private generateApps(room: Room): IApp[] {
+        // Convay (C-04): when Element Call is the only call path, widgets from room state are not loaded, so a Jitsi
+        // or other call widget put into a room cannot be opened. Element Call's own widget is virtual and kept.
+        if (SdkConfig.get("element_call").use_exclusively) return [];
         return WidgetEchoStore.getEchoedRoomWidgets(room.roomId, WidgetUtils.getRoomWidgets(room)).map((ev) => {
             return WidgetUtils.makeAppConfig(
                 ev.getStateKey()!,

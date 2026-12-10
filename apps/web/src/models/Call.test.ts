@@ -35,6 +35,7 @@ import {
 } from "./Call";
 import { WidgetMessagingStore } from "../stores/widgets/WidgetMessagingStore";
 import ActiveWidgetStore, { ActiveWidgetStoreEvent } from "../stores/ActiveWidgetStore";
+import WidgetStore from "../stores/WidgetStore";
 import { ElementWidgetActions } from "../stores/widgets/ElementWidgetActions";
 import SettingsStore from "../settings/SettingsStore";
 import { type ElementCallHandle } from "@element-hq/element-call-component/api";
@@ -137,6 +138,16 @@ describe("JitsiCall", () => {
             SdkConfig.add({ element_call: { use_exclusively: true } });
             try {
                 expect(JitsiCall.get(room)).toBeNull();
+            } finally {
+                SdkConfig.reset();
+            }
+        });
+
+        it("adds no Jitsi call when Element Call is the only call path (C-04)", async () => {
+            SdkConfig.add({ element_call: { use_exclusively: true } });
+            try {
+                await JitsiCall.create(room);
+                expect(room.currentState.getStateEvents("im.vector.modular.widgets")).toHaveLength(0);
             } finally {
                 SdkConfig.reset();
             }
@@ -527,6 +538,23 @@ describe("ElementCall", () => {
         it("finds calls", async () => {
             ElementCall.create(room);
             expect(Call.get(room)).toBeInstanceOf(ElementCall);
+        });
+
+        it("loads no widgets from room state, and still finds Element Call, when it is the only call path (C-04)", async () => {
+            SdkConfig.add({ element_call: { use_exclusively: true } });
+            await client.sendStateEvent(
+                room.roomId,
+                "im.vector.modular.widgets",
+                { type: "m.custom", url: "https://call.example.org", name: "Another call" },
+                "planted",
+            );
+            expect(WidgetStore.instance.getApps(room.roomId)).toEqual([]);
+
+            ElementCall.create(room);
+            expect(Call.get(room)).toBeInstanceOf(ElementCall);
+            expect(WidgetStore.instance.getApps(room.roomId).map((app) => app.type)).toEqual([
+                expect.stringContaining("call"),
+            ]);
         });
 
         it("should use element call URL from developer settings if present", async () => {

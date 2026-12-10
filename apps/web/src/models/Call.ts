@@ -389,6 +389,11 @@ export class JitsiCall extends Call {
     }
 
     public static async create(room: Room): Promise<void> {
+        // Convay (C-04): no Jitsi call when Element Call is the only call path.
+        if (SdkConfig.get("element_call").use_exclusively) {
+            logger.warn(`Not adding a Jitsi call to ${room.roomId}: Element Call is the only call path`);
+            return;
+        }
         await WidgetUtils.addJitsiWidget(room.client, room.roomId, CallType.Video, "Group call", true, room.name);
     }
 

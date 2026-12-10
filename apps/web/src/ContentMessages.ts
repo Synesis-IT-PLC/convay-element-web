@@ -36,6 +36,7 @@ import type { AttachmentCancel } from "@matrix-org/analytics-events/types/typesc
 
 import dis from "./dispatcher/dispatcher";
 import { _t } from "./languageHandler";
+import { tenancyRefusalText } from "./utils/tenancy/refusals";
 import Modal from "./Modal";
 import Spinner from "./components/views/elements/Spinner";
 import { Action } from "./dispatcher/actions";
@@ -697,7 +698,11 @@ export default class ContentMessages {
 
             if (!upload.cancelled) {
                 let desc = _t("upload_failed_generic", { fileName: upload.fileName });
-                if (unwrappedError instanceof HTTPError && unwrappedError.httpStatus === 413) {
+                // Convay (O-07): an upload past the organization's storage limit names the reason.
+                const refusal = tenancyRefusalText(unwrappedError, "room");
+                if (refusal) {
+                    desc = refusal;
+                } else if (unwrappedError instanceof HTTPError && unwrappedError.httpStatus === 413) {
                     desc = _t("upload_failed_size", {
                         fileName: upload.fileName,
                     });

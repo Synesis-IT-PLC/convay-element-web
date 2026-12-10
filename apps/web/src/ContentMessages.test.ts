@@ -329,6 +329,29 @@ describe("ContentMessages", () => {
             );
             dialogSpy.mockRestore();
         });
+
+        it("says when the organization's file storage is full (O-07)", async () => {
+            vi.mocked(client.uploadContent).mockRejectedValue(
+                new MatrixError(
+                    {
+                        "errcode": "M_FORBIDDEN",
+                        "error": "Your organization has used all of its file storage",
+                        "com.convay.error": "CONVAY_ORGANIZATION_STORAGE_FULL",
+                    },
+                    403,
+                ),
+            );
+            const file = new File([], "fileName", { type: "image/jpeg" });
+            const dialogSpy = vi.spyOn(Modal, "createDialog");
+            await contentMessages.sendContentToRoom(file, roomId, undefined, client, undefined);
+            expect(dialogSpy).toHaveBeenCalledWith(
+                ErrorDialog,
+                expect.objectContaining({
+                    description: _t("tenancy_refusal|organization_storage_full"),
+                }),
+            );
+            dialogSpy.mockRestore();
+        });
     });
 
     describe("getCurrentUploads", () => {

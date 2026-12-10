@@ -56,6 +56,10 @@ export function tenancyRefusalText(err: unknown, subject: RefusalSubject): strin
             return _t("tenancy_refusal|third_party_invite_not_allowed");
         case "CONVAY_UNAVAILABLE":
             return _t("tenancy_refusal|unavailable");
+        case "CONVAY_ORGANIZATION_STORAGE_FULL":
+            return _t("tenancy_refusal|organization_storage_full");
+        case "CONVAY_ORGANIZATION_ROOM_LIMIT":
+            return _t("tenancy_refusal|organization_room_limit");
         default:
             return undefined;
     }

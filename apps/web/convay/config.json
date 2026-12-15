@@ -5,6 +5,7 @@
             "server_name": "matrix-v1-166.convay.com"
         }
     },
+    "permalink_prefix": "https://element-v1-166.convay.com",
     "disable_custom_urls": true,
     "disable_guests": true,
     "brand": "Element",

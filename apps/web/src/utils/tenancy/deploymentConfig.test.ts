@@ -41,6 +41,13 @@ describe("Convay deployment config", () => {
         expect(config.room_directory.servers).toEqual([homeserver.server_name]);
     });
 
+    it("shares links to this deployment, not to matrix.to", () => {
+        // Links are the prefix followed by "/#/user/...", so it is an origin with no slash at the end.
+        expect(config.permalink_prefix).toBe(new URL(config.permalink_prefix).origin);
+        expect(config.permalink_prefix).toMatch(/^https:\/\//);
+        expect(config.permalink_prefix).not.toContain("matrix.to");
+    });
+
     it("holds nothing per organization and no secrets", () => {
         // Organization values (name, branding) arrive at runtime; the config is the same for every organization.
         const keys: string[] = [];

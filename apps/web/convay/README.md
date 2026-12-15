@@ -7,6 +7,8 @@
   and branding arrive at runtime from the server (EW-09, EW-10). Adding an organization needs no change here.
 - **Convay settings go here.** Values that later ports bring back (the branding API, sign-in, push notifications)
   are added to this file, not to `.env` files or per-customer configs.
+- **Links people share.** `permalink_prefix` is this deployment's own address, so invite and room links open Convay
+  Chat and not the public matrix.to site. Change it together with the address Chat web is served from.
 - **No secrets.** The file is public: the browser downloads it.
 - **Tenancy switches.** `src/utils/tenancy/deploymentConfig.test.ts` checks that what tenancy does not allow stays
   off. The e2e tests in `playwright/e2e/tenancy` run with this file's setting defaults.

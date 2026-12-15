@@ -1171,7 +1171,8 @@
             "title": "Unable to copy room link"
         },
         "error_loading_user_profile": "Could not load user profile",
-        "forget_room_failed": "Failed to forget room %(errCode)s"
+        "forget_room_failed": "Failed to forget room %(errCode)s",
+        "user_profile_not_shared": "You can only see the profile of someone you share a room with. If this is a colleague, start a chat to find them."
     },
     "error_user_not_logged_in": "User is not logged in",
     "event_preview": {

@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
-import { MatrixEvent, RoomMember, type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { HTTPError, MatrixEvent, RoomMember, type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { logger } from "matrix-js-sdk/src/logger";
 
 import Modal from "../../Modal";
 import { _t } from "../../languageHandler";
@@ -62,9 +63,13 @@ export default class UserView extends React.Component<IProps, IState> {
         try {
             profileInfo = await this.context.getProfileInfo(this.props.userId);
         } catch (err) {
+            logger.warn("Could not load user profile", err);
+            // The server refuses the profile of anyone the user shares no room with, colleagues included,
+            // and answers the same for a user ID that does not exist.
+            const notAvailable = err instanceof HTTPError && (err.httpStatus === 403 || err.httpStatus === 404);
             Modal.createDialog(ErrorDialog, {
                 title: _t("error_dialog|error_loading_user_profile"),
-                description: err instanceof Error ? err.message : _t("invite|failed_generic"),
+                description: notAvailable ? _t("error_dialog|user_profile_not_shared") : _t("invite|failed_generic"),
             });
             this.setState({ loading: false });
             return;

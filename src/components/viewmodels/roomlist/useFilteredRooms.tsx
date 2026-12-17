@@ -14,7 +14,11 @@ import RoomListStoreV3, {
     LISTS_UPDATE_EVENT,
     type RoomsResult,
 } from "../../../stores/room-list-v3/RoomListStoreV3";
+import ScheduledMeetingStore, {
+    SCHEDULED_MEETINGS_UPDATED_EVENT,
+} from "../../../stores/ScheduledMeetingStore";
 import { useEventEmitter } from "../../../hooks/useEventEmitter";
+import SdkConfig from "../../../SdkConfig";
 
 /**
  * Provides information about a primary filter.
@@ -48,11 +52,36 @@ const filterKeyToNameMap: Map<FilterKey, TranslationKey> = new Map([
     [FilterKey.UnreadFilter, _td("room_list|filters|unread")],
     [FilterKey.PeopleFilter, _td("room_list|filters|people")],
     [FilterKey.RoomsFilter, _td("room_list|filters|rooms")],
+    [FilterKey.MeetingsFilter, _td("room_list|filters|meetings")],
     [FilterKey.FavouriteFilter, _td("room_list|filters|favourite")],
     [FilterKey.MentionsFilter, _td("room_list|filters|mentions")],
     [FilterKey.InvitesFilter, _td("room_list|filters|invites")],
     [FilterKey.LowPriorityFilter, _td("room_list|filters|low_priority")],
 ]);
+
+/**
+ * MeetingsFilter is applied in this hook (not in the skip-list), so never
+ * forward it to RoomListStoreV3.
+ */
+function storeFiltersFor(filters: FilterKey[]): FilterKey[] {
+    return filters.filter((f) => f !== FilterKey.MeetingsFilter);
+}
+
+function applyMeetingRoomVisibility(roomsResult: RoomsResult, filters: FilterKey[]): RoomsResult {
+    const meetingIds = ScheduledMeetingStore.instance.getMeetingRoomIds();
+    if (meetingIds.size === 0) {
+        return roomsResult;
+    }
+
+    const meetingsOnly = filters.includes(FilterKey.MeetingsFilter);
+    return {
+        ...roomsResult,
+        rooms: roomsResult.rooms.filter((room) => {
+            const isMeeting = meetingIds.has(room.roomId);
+            return meetingsOnly ? isMeeting : !isMeeting;
+        }),
+    };
+}
 
 /**
  * Track available filters and provide a filtered list of rooms.
@@ -64,12 +93,20 @@ export function useFilteredRooms(): FilteredRooms {
      */
     const [primaryFilter, setPrimaryFilter] = useState<FilterKey | undefined>();
 
-    const [roomsResult, setRoomsResult] = useState(() => RoomListStoreV3.instance.getSortedRoomsInActiveSpace());
+    const [roomsResult, setRoomsResult] = useState(() =>
+        applyMeetingRoomVisibility(RoomListStoreV3.instance.getSortedRoomsInActiveSpace(), []),
+    );
     const [isLoadingRooms, setIsLoadingRooms] = useState(() => RoomListStoreV3.instance.isLoadingRooms);
 
+    const meetingsEnabled = Boolean(SdkConfig.get("scheduled_meeting_list"));
+
     const updateRoomsFromStore = useCallback((filters: FilterKey[] = []): void => {
-        const newRooms = RoomListStoreV3.instance.getSortedRoomsInActiveSpace(filters);
-        setRoomsResult(newRooms);
+        const storeFilters = storeFiltersFor(filters);
+        // Meetings filter uses the unfiltered store list, then keeps only meeting rooms.
+        const fromStore = RoomListStoreV3.instance.getSortedRoomsInActiveSpace(
+            filters.includes(FilterKey.MeetingsFilter) ? [] : storeFilters,
+        );
+        setRoomsResult(applyMeetingRoomVisibility(fromStore, filters));
     }, []);
 
     const filterUndefined = (array: (FilterKey | undefined)[]): FilterKey[] =>
@@ -94,6 +131,11 @@ export function useFilteredRooms(): FilteredRooms {
         setIsLoadingRooms(false);
     });
 
+    useEventEmitter(ScheduledMeetingStore.instance, SCHEDULED_MEETINGS_UPDATED_EVENT, () => {
+        const filters = getAppliedFilters();
+        updateRoomsFromStore(filters);
+    });
+
     /**
      * This tells the view which primary filters are available, how to toggle them
      * and whether a given primary filter is active. @see {@link PrimaryFilter}
@@ -115,10 +157,13 @@ export function useFilteredRooms(): FilteredRooms {
         };
         const filters: PrimaryFilter[] = [];
         for (const [key, name] of filterKeyToNameMap.entries()) {
+            if (key === FilterKey.MeetingsFilter && !meetingsEnabled) {
+                continue;
+            }
             filters.push(createPrimaryFilter(key, _t(name)));
         }
         return filters;
-    }, [primaryFilter, updateRoomsFromStore]);
+    }, [primaryFilter, updateRoomsFromStore, meetingsEnabled]);
 
     const activePrimaryFilter = useMemo(() => primaryFilters.find((filter) => filter.active), [primaryFilters]);
 

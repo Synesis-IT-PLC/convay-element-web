@@ -84,6 +84,13 @@ export function EmptyRoomList({ vm }: EmptyRoomListProps): JSX.Element | undefin
                     filter={vm.activePrimaryFilter}
                 />
             );
+        case FilterKey.MeetingsFilter:
+            return (
+                <GenericPlaceholder
+                    title={_t("room_list|empty|no_meetings")}
+                    description={_t("room_list|empty|no_meetings_description")}
+                />
+            );
         default:
             return undefined;
     }

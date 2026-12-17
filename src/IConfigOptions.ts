@@ -136,6 +136,12 @@ export interface IConfigOptions {
     branding_api_base_url?: string;
     /** Base URL for branding file downloads, e.g. .../services/file-service/file */
     file_service_base_url?: string;
+    /**
+     * Endpoint returning scheduled meeting Matrix room IDs for the current user.
+     * Called with ?userId=<jwt.sub> and Authorization: Bearer <homepage JWT>.
+     * Example: https://host/services/vcmeetingsettings/matrix-chat/user-meetings
+     */
+    scheduled_meeting_list?: string;
 
     // sso_immediate_redirect is deprecated in favour of sso_redirect_options.immediate
     sso_immediate_redirect?: boolean;

@@ -120,6 +120,11 @@ export function clearOrgBrandingCredentials(): void {
     window.localStorage?.removeItem(STORAGE_ORG_ID);
 }
 
+/** Homepage / org JWT stored at login (Bearer for Convay APIs). */
+export function getStoredOrgBrandingJwt(): string | null {
+    return window.localStorage?.getItem(STORAGE_JWT) ?? null;
+}
+
 export function decodeJwtPayload(token: string): Record<string, unknown> | null {
     const parts = token.split(".");
     if (parts.length < 2) return null;

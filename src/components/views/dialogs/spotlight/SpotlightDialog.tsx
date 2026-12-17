@@ -69,6 +69,7 @@ import { BreadcrumbsStore } from "../../../../stores/BreadcrumbsStore";
 import { type RoomNotificationState } from "../../../../stores/notifications/RoomNotificationState";
 import { RoomNotificationStateStore } from "../../../../stores/notifications/RoomNotificationStateStore";
 import { RecentAlgorithm } from "../../../../stores/room-list/algorithms/tag-sorting/RecentAlgorithm";
+import ScheduledMeetingStore from "../../../../stores/ScheduledMeetingStore";
 import { SdkContextClass } from "../../../../contexts/SDKContext";
 import { getMetaSpaceName, MetaSpace } from "../../../../stores/spaces";
 import SpaceStore from "../../../../stores/spaces/SpaceStore";
@@ -245,6 +246,9 @@ const findVisibleRooms = (cli: MatrixClient, msc3946ProcessDynamicPredecessor: b
     return cli.getVisibleRooms(msc3946ProcessDynamicPredecessor).filter((room) => {
         // Do not show local rooms
         if (isLocalRoom(room)) return false;
+
+        // Scheduled meetings appear under the Meetings filter, not the general room list / spotlight
+        if (ScheduledMeetingStore.instance.isMeetingRoom(room.roomId)) return false;
 
         // TODO we may want to put invites in their own list
         return room.getMyMembership() === KnownMembership.Join || room.getMyMembership() == KnownMembership.Invite;

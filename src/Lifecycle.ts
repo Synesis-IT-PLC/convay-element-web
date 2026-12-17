@@ -85,6 +85,8 @@ import baseConfig from "../config.json";
 import {fetchAndApplyOrgBranding, getOrganizationIdFromJwtPayload,
     refreshOrgBranding,
 } from "./utils/applyOrgBranding";
+// Side-effect: start listening for client ready and fetch scheduled meetings.
+import "./stores/ScheduledMeetingStore";
 
 const HOMESERVER_URL_KEY = "mx_hs_url";
 const ID_SERVER_URL_KEY = "mx_is_url";

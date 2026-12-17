@@ -14,6 +14,7 @@ export const enum FilterKey {
     LowPriorityFilter,
     MentionsFilter,
     InvitesFilter,
+    MeetingsFilter, // Scheduled meeting rooms (from config scheduled_meeting_list API). UI-only; applied in useFilteredRooms.
 }
 
 export interface Filter {

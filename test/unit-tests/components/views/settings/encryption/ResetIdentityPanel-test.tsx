@@ -46,6 +46,23 @@ describe("<ResetIdentityPanel />", () => {
         expect(onReset).toHaveBeenCalled();
     });
 
+    it("should show an error and re-enable Continue when reset fails", async () => {
+        const user = userEvent.setup();
+        const onReset = jest.fn();
+        render(
+            <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={jest.fn()} />,
+            withClientContextRenderOptions(matrixClient),
+        );
+
+        jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(new Error("auth failed"));
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Failed to reset identity. Please try again.");
+        expect(onReset).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    });
+
     it("should display the 'forgot recovery key' variant correctly", async () => {
         const onReset = jest.fn();
         const { asFragment } = render(

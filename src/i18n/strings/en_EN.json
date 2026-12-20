@@ -390,6 +390,7 @@
             "mas_cross_signing_reset_cta": "Continue to account",
             "mas_cross_signing_reset_description": "You're about to go to your %(serverName)s account to reset your identity. Once you have completed reset on your account, please return here and click Retry.",
             "mas_cross_signing_reset_title": "Go to your account to reset your identity",
+            "matrix_password_missing": "Homeserver password is not configured. Restart the app after setting HOMESERVER_PASSWORD.",
             "msisdn": "A text message has been sent to %(msisdn)s",
             "msisdn_token_incorrect": "Token incorrect",
             "msisdn_token_prompt": "Please enter the code it contains:",
@@ -2626,6 +2627,7 @@
                 "other_people_device_description": "Warning: users who have not explicitly verified with you (e.g. using emoji) will not receive your encrypted messages. Also, unverified devices of verified users will not receive your encrypted messages. Changes require an application restart to take effect.",
                 "other_people_device_label": "In encrypted rooms, only send messages to verified users",
                 "other_people_device_title": "Other people’s devices",
+                "reset_failed": "Failed to reset identity. Please try again.",
                 "reset_identity": "Reset cryptographic identity",
                 "reset_in_progress": "Reset in progress...",
                 "session_id": "Session ID:",
@@ -3868,7 +3870,7 @@
         "description": "If you continue, some features may stop working and there is a risk that you may lose data in the future. Update your browser to continue using %(brand)s.",
         "title": "%(brand)s does not support this browser"
     },
-    "unsupported_server_description": "This server is using an older version of Matrix. Upgrade to Matrix %(version)s to use %(brand)s without errors.",
+    "unsupported_server_description": "This server is using an older version of Convay Chat. Upgrade to Convay Chat %(version)s to use %(brand)s without errors.",
     "unsupported_server_title": "Your server is unsupported",
     "update": {
         "changelog": "Changelog",

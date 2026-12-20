@@ -83,14 +83,21 @@ export function clearPendingLoginApiSession(): void {
     pendingSession = null;
 }
 
-/** e.g. moon.map9390@eagereverest.com -> moon.map9390ateagereverest.com */
+/** e.g. <username> -> <username>*/
 export function matrixUsernameFromEmail(email: string): string {
     return email.trim().toLowerCase().replace("@", "at");
 }
 
+/** e.g. @<username>:server -> <username> */
+export function matrixLocalpartFromUserId(userId: string | null | undefined): string | undefined {
+    if (!userId) return undefined;
+    const localpart = userId.replace(/^@/, "").split(":")[0];
+    return localpart || undefined;
+}
+
 /**
  * Matrix usernames are created from the email with "@" replaced by "at",
- * e.g. @moon.map9390ateagereverest.com:server -> moon.map9390@eagereverest.com.
+ * e.g. @<username>:server -> <username>.
  * The last "at" is used since the domain part rarely contains it.
  */
 export function emailFromMatrixUserId(userId: string | null | undefined): string | undefined {

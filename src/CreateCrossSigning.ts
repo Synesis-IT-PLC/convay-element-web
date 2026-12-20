@@ -7,12 +7,42 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type AuthDict, type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
+import { type AuthDict, type IAuthData, type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
 
 import { SSOAuthEntry } from "./components/views/auth/InteractiveAuthEntryComponents";
 import Modal from "./Modal";
 import { _t } from "./languageHandler";
 import InteractiveAuthDialog from "./components/views/dialogs/InteractiveAuthDialog";
+import { getMatrixPassword } from "./utils/matrixPassword";
+
+function describeUiAuth(authData: AuthDict | null): Record<string, unknown> {
+    const matrixPassword = getMatrixPassword();
+    const auth = (authData ?? {}) as Record<string, unknown>;
+    const identifier = auth.identifier as { user?: string } | undefined;
+    const password = typeof auth.password === "string" ? auth.password : undefined;
+    return {
+        hasAuth: authData !== null,
+        type: auth.type,
+        user: identifier?.user ?? auth.user,
+        hasSession: Boolean(auth.session),
+        passwordLength: password?.length ?? 0,
+        passwordMatchesMatrixPassword: Boolean(matrixPassword && password === matrixPassword),
+    };
+}
+
+function describeUiAuthError(error: unknown): Record<string, unknown> {
+    if (!(error instanceof MatrixError)) {
+        return { message: error instanceof Error ? error.message : String(error) };
+    }
+    return {
+        httpStatus: error.httpStatus,
+        errcode: error.errcode,
+        error: error.error,
+        flows: error.data?.flows,
+        completed: error.data?.completed,
+        hasSession: Boolean(error.data?.session),
+    };
+}
 
 /**
  * Ensures that cross signing keys are created and uploaded for the user.
@@ -40,8 +70,19 @@ export async function uiAuthCallback(
     matrixClient: MatrixClient,
     makeRequest: (authData: AuthDict | null) => Promise<void>,
 ): Promise<void> {
+    const loggedMakeRequest = async (authData: AuthDict | null): Promise<void> => {
+        console.log("[uia] device signing upload request", describeUiAuth(authData));
+        try {
+            await makeRequest(authData);
+            console.log("[uia] device signing upload succeeded");
+        } catch (error) {
+            console.warn("[uia] device signing upload failed", describeUiAuthError(error));
+            throw error;
+        }
+    };
+
     try {
-        await makeRequest(null);
+        await loggedMakeRequest(null);
     } catch (error) {
         if (!(error instanceof MatrixError) || !error.data || !error.data.flows) {
             // Not a UIA response
@@ -66,7 +107,8 @@ export async function uiAuthCallback(
         const { finished } = Modal.createDialog(InteractiveAuthDialog, {
             title: "",
             matrixClient,
-            makeRequest,
+            makeRequest: loggedMakeRequest,
+            authData: error.data as IAuthData,
             aestheticsForStagePhases: {
                 [SSOAuthEntry.LOGIN_TYPE]: dialogAesthetics,
                 [SSOAuthEntry.UNSTABLE_LOGIN_TYPE]: dialogAesthetics,

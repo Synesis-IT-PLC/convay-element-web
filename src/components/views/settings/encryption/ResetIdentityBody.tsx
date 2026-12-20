@@ -10,6 +10,7 @@ import CheckIcon from "@vector-im/compound-design-tokens/assets/web/icons/check"
 import InfoIcon from "@vector-im/compound-design-tokens/assets/web/icons/info";
 import ErrorIcon from "@vector-im/compound-design-tokens/assets/web/icons/error-solid";
 import React, { type JSX, useState } from "react";
+import { logger } from "matrix-js-sdk/src/logger";
 
 import { _t } from "../../../../languageHandler";
 import { EncryptionCard } from "./EncryptionCard";
@@ -66,6 +67,7 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     // After the user clicks "Continue", we disable the button so it can't be
     // clicked again, and warn the user not to close the window.
     const [inProgress, setInProgress] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     return (
         <EncryptionCard Icon={ErrorIcon} destructive={true} title={titleForVariant(variant)}>
@@ -83,16 +85,29 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
                 </VisualList>
                 {variant === "compromised" && <span>{_t("settings|encryption|advanced|breadcrumb_warning")}</span>}
             </EncryptionCardEmphasisedContent>
+            {error && (
+                <EncryptionCardEmphasisedContent>
+                    <span role="alert">{error}</span>
+                </EncryptionCardEmphasisedContent>
+            )}
             <EncryptionCardButtons>
                 <Button
                     destructive={true}
                     disabled={inProgress}
                     onClick={async () => {
                         setInProgress(true);
-                        await matrixClient
-                            .getCrypto()
-                            ?.resetEncryption((makeRequest) => uiAuthCallback(matrixClient, makeRequest));
-                        onReset();
+                        setError(null);
+                        try {
+                            await matrixClient
+                                .getCrypto()
+                                ?.resetEncryption((makeRequest) => uiAuthCallback(matrixClient, makeRequest));
+                            onReset();
+                        } catch (e) {
+                            logger.error("Failed to reset identity", e);
+                            const detail = e instanceof Error ? e.message : String(e);
+                            setError(`${_t("settings|encryption|advanced|reset_failed")} ${detail}`);
+                            setInProgress(false);
+                        }
                     }}
                 >
                     {inProgress ? (

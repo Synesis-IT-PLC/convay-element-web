@@ -14,7 +14,7 @@
     "disable_3pid_login": true,
     "force_verification": false,
     "env": "bcc-live",
-    "brand": "UCT Chat",
+    "brand": "Bangla Chat",
     "integrations_ui_url": "https://scalar.vector.im/",
     "integrations_rest_url": "https://scalar.vector.im/api",
     "integrations_widgets_urls": [
@@ -46,12 +46,12 @@
     },
     "jitsi": {},
     "element_call": {
-        "brand": "UCT Chat",
+        "brand": "Bangla Chat",
         "use_exclusively": true
     },
     "branding": {
-        "og_image_url": "vector-icons/520_uct.png",
-        "auth_header_logo_url": "vector-icons/520_uct.png",
+        "og_image_url": "vector-icons/bangla_chat.svg",
+        "auth_header_logo_url": "vector-icons/bangla_chat.svg",
         "welcomeBackgroundUrl": "themes/convay_auth_bg.png"
     },
     "livekit": {

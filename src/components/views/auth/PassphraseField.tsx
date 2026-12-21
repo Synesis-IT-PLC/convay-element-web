@@ -10,11 +10,25 @@ import React, { type ComponentProps, PureComponent, type Ref } from "react";
 import classNames from "classnames";
 
 import type { ZxcvbnResult } from "@zxcvbn-ts/core";
+import { CheckIcon, CloseIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 import SdkConfig from "../../../SdkConfig";
 import withValidation, { type IFieldState, type IValidationResult } from "../elements/Validation";
 import { _t, _td } from "../../../languageHandler";
 import Field, { type IInputProps } from "../elements/Field";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
+import PasswordVisibilityToggle from "./PasswordVisibilityToggle";
+
+const PASSPHRASE_REQUIREMENTS: { key: string; label: TranslationKey; test: (value: string) => boolean }[] = [
+    { key: "length", label: _td("auth|passphrase_requirement_length"), test: (v) => v.length >= 12 },
+    { key: "number", label: _td("auth|passphrase_requirement_number"), test: (v) => /[0-9]/.test(v) },
+    { key: "uppercase", label: _td("auth|passphrase_requirement_uppercase"), test: (v) => /[A-Z]/.test(v) },
+];
+
+/** Letters must be English (A-Z / a-z); digits and common punctuation are allowed. Spaces are not. */
+const isEnglishOnly = (value: string): boolean =>
+    /^[A-Za-z0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]*$/.test(value);
+
+const meetsAllRequirements = (value: string): boolean => PASSPHRASE_REQUIREMENTS.every(({ test }) => test(value));
 
 interface IProps extends Omit<IInputProps, "onValidate" | "element"> {
     autoFocus?: boolean;
@@ -31,12 +45,24 @@ interface IProps extends Omit<IInputProps, "onValidate" | "element"> {
     labelStrongPassword: TranslationKey;
     labelAllowedButUnsafe: TranslationKey;
     tooltipAlignment?: ComponentProps<typeof Field>["tooltipAlignment"];
+    // Show an eye button that lets the user reveal what they typed
+    showVisibilityToggle?: boolean;
+    // Show a checklist of required character types in the validation tooltip; all must be met to be valid
+    showRequirementsChecklist?: boolean;
+    // Reject values longer than this many characters
+    maxPhraseLength?: number;
 
     onChange(ev: React.FormEvent<HTMLElement>): void;
     onValidate?(result: IValidationResult): void;
 }
 
-class PassphraseField extends PureComponent<IProps> {
+interface IState {
+    visible: boolean;
+}
+
+class PassphraseField extends PureComponent<IProps, IState> {
+    public state: IState = { visible: false };
+
     public static defaultProps = {
         label: _td("common|password"),
         labelEnterPassword: _td("auth|password_field_label"),
@@ -44,10 +70,40 @@ class PassphraseField extends PureComponent<IProps> {
         labelAllowedButUnsafe: _td("auth|password_field_weak_label"),
     };
 
+    private isTooLong(value: string | null): boolean {
+        const max = this.props.maxPhraseLength;
+        return !!max && (value ?? "").length > max;
+    }
+
     public readonly validate = withValidation<this, ZxcvbnResult | null>({
         description: function (complexity) {
             const score = complexity ? complexity.score : 0;
-            return <progress className="mx_PassphraseField_progress" max={4} value={score} />;
+            const progress = <progress className="mx_PassphraseField_progress" max={4} value={score} />;
+            if (!this.props.showRequirementsChecklist) return progress;
+
+            const value = this.props.value ?? "";
+            return (
+                <>
+                    {progress}
+                    <ul className="mx_Validation_details mx_PassphraseField_requirements">
+                        {PASSPHRASE_REQUIREMENTS.map(({ key, label, test }) => {
+                            const met = test(value);
+                            return (
+                                <li
+                                    key={key}
+                                    className={classNames("mx_Validation_detail", {
+                                        mx_Validation_valid: met,
+                                        mx_Validation_invalid: !met,
+                                    })}
+                                >
+                                    {met ? <CheckIcon /> : <CloseIcon />}
+                                    {_t(label)}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            );
         },
         deriveData: async ({ value }): Promise<ZxcvbnResult | null> => {
             if (!value) return null;
@@ -59,6 +115,33 @@ class PassphraseField extends PureComponent<IProps> {
                 key: "required",
                 test: ({ value, allowEmpty }) => allowEmpty || !!value,
                 invalid: () => _t(this.props.labelEnterPassword),
+            },
+            {
+                key: "maxLength",
+                skip: function ({ value }) {
+                    return !this.props.maxPhraseLength || !value;
+                },
+                test: function ({ value }) {
+                    return !this.isTooLong(value);
+                },
+                invalid: function () {
+                    return _t("auth|passphrase_too_long", { max: this.props.maxPhraseLength });
+                },
+            },
+            {
+                key: "englishOnly",
+                skip: function ({ value }) {
+                    return !this.props.showRequirementsChecklist || !value;
+                },
+                test: ({ value }) => isEnglishOnly(value ?? ""),
+                invalid: () => _t("auth|passphrase_english_only"),
+            },
+            {
+                key: "requirements",
+                skip: function ({ value }) {
+                    return !this.props.showRequirementsChecklist || !value;
+                },
+                test: ({ value }) => meetsAllRequirements(value ?? ""),
             },
             {
                 key: "complexity",
@@ -75,6 +158,11 @@ class PassphraseField extends PureComponent<IProps> {
                     // configuration flag. We'll print some helper text to signal
                     // to the user that their password is allowed, but unsafe.
                     if (complexity && complexity.score >= this.props.minScore) {
+                        const value = this.props.value ?? "";
+                        if (this.isTooLong(value)) return null;
+                        if (this.props.showRequirementsChecklist && (!isEnglishOnly(value) || !meetsAllRequirements(value))) {
+                            return null;
+                        }
                         return _t(this.props.labelStrongPassword);
                     }
                     return _t(this.props.labelAllowedButUnsafe);
@@ -106,13 +194,21 @@ class PassphraseField extends PureComponent<IProps> {
                 autoFocus={this.props.autoFocus}
                 className={classNames("mx_PassphraseField", this.props.className)}
                 ref={this.props.fieldRef}
-                type="password"
+                type={this.state.visible ? "text" : "password"}
                 autoComplete="new-password"
                 label={_t(this.props.label)}
                 value={this.props.value}
                 onChange={this.props.onChange}
                 onValidate={this.onValidate}
                 tooltipAlignment={this.props.tooltipAlignment}
+                postfixComponent={
+                    this.props.showVisibilityToggle ? (
+                        <PasswordVisibilityToggle
+                            visible={this.state.visible}
+                            onToggle={() => this.setState(({ visible }) => ({ visible: !visible }))}
+                        />
+                    ) : undefined
+                }
             />
         );
     }

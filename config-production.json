@@ -1,11 +1,11 @@
 {
     "default_server_config": {
         "m.homeserver": {
-            "base_url": "https://matrix.convay.com",
-            "server_name": "matrix.convay.com"
+            "base_url": "https://message.convay.com",
+            "server_name": "message.convay.com"
         },
         "m.identity_server": {
-            "base_url": "https://sydent.convay.com"
+            "base_url": "https://invite.convay.com"
         }
     },
     "env": "production",
@@ -23,7 +23,7 @@
         "https://scalar-staging.vector.im/_matrix/integrations/v1",
         "https://scalar-staging.vector.im/api"
     ],
-    "permalink_prefix": "https://message.convay.com",
+    "permalink_prefix": "https://chat.convay.com",
     "default_widget_container_height": 280,
     "default_country_code": "GB",
     "show_labs_settings": false,
@@ -31,6 +31,9 @@
         "feature_video_rooms": true,
         "feature_group_calls": true,
         "feature_element_call_video_rooms": true
+    },
+    "embedded_pages": {
+        "login_for_welcome": true
     },
     "default_federate": true,
     "default_theme": "light",
@@ -60,10 +63,10 @@
     },
     "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx",
     "jwt_validate_url": "https://convay.com/services/organizationsettings/v1/authenticate/by-token",
-    "jwt_failure_redirect_url": "https://convay.com",
+    "jwt_failure_redirect_url": "https://app.convay.com",
     "login_api": "https://convay.com/services/organizationsettings/v1/authenticate",
-    "auth_pages_redirect_url": "https://convay.com",
-    "logout_redirect_url": "https://convay.com",
+    "auth_pages_redirect_url": "https://app.convay.com",
+    "logout_redirect_url": "https://app.convay.com",
     "branding_api_base_url": "https://convay.com/services/dashboard/api",
     "file_service_base_url": "https://convay.com/services/file-service/file"
 }

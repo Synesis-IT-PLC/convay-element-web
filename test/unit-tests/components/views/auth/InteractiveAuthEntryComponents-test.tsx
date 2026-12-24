@@ -15,9 +15,13 @@ import { type Policy } from "matrix-js-sdk/src/matrix";
 import {
     EmailIdentityAuthEntry,
     MasUnlockCrossSigningAuthEntry,
+    PasswordAuthEntry,
     TermsAuthEntry,
 } from "../../../../../src/components/views/auth/InteractiveAuthEntryComponents";
 import { createTestClient } from "../../../../test-utils";
+import SdkConfig from "../../../../../src/SdkConfig";
+import * as LoginApi from "../../../../../src/utils/authenticateViaLoginApi";
+import * as MatrixPassword from "../../../../../src/utils/matrixPassword";
 
 describe("<EmailIdentityAuthEntry/>", () => {
     const renderIdentityAuth = () => {
@@ -131,5 +135,91 @@ describe("<TermsAuthEntry/>", () => {
             },
         });
         expect(container).toMatchSnapshot();
+    });
+});
+
+describe("<PasswordAuthEntry/>", () => {
+    const submitAuthDict = jest.fn();
+
+    const renderPasswordAuth = () => {
+        const matrixClient = createTestClient();
+        matrixClient.credentials = { userId: "@aliceatexample.com:matrix.org" };
+        jest.spyOn(matrixClient, "getSafeUserId").mockReturnValue("@aliceatexample.com:matrix.org");
+
+        return render(
+            <PasswordAuthEntry
+                matrixClient={matrixClient}
+                loginType={AuthType.Password}
+                onPhaseChange={jest.fn()}
+                submitAuthDict={submitAuthDict}
+                fail={jest.fn()}
+                clientSecret="my secret"
+            />,
+        );
+    };
+
+    beforeEach(() => {
+        submitAuthDict.mockReset();
+        localStorage.clear();
+        SdkConfig.reset();
+        jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(true);
+        jest.spyOn(MatrixPassword, "getMatrixPassword").mockReturnValue("matrix-secret");
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        SdkConfig.reset();
+        localStorage.clear();
+    });
+
+    it("shows and hides the password without submitting the form", async () => {
+        renderPasswordAuth();
+
+        const passwordField = screen.getByLabelText("Password");
+        await userEvent.type(passwordField, "convay-secret");
+        expect(passwordField).toHaveAttribute("type", "password");
+
+        await userEvent.click(screen.getByRole("button", { name: "Show" }));
+        expect(passwordField).toHaveAttribute("type", "text");
+        expect(passwordField).toHaveValue("convay-secret");
+
+        await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+        expect(passwordField).toHaveAttribute("type", "password");
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    it("submits MATRIX_PASSWORD and the Matrix localpart after Convay password verification", async () => {
+        SdkConfig.put({ login_api: "https://example.test/login" });
+        localStorage.setItem("mx_user_email", "alice@example.com");
+        renderPasswordAuth();
+
+        await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        await waitFor(() => expect(submitAuthDict).toHaveBeenCalledTimes(1));
+        expect(LoginApi.authenticateViaLoginApi).toHaveBeenCalledWith("alice@example.com", "convay-secret");
+        expect(submitAuthDict).toHaveBeenCalledWith({
+            type: AuthType.Password,
+            identifier: {
+                type: "m.id.user",
+                user: "aliceatexample.com",
+            },
+            password: "matrix-secret",
+        });
+    });
+
+    it("does not submit Matrix auth when MATRIX_PASSWORD is missing", async () => {
+        SdkConfig.put({ login_api: "https://example.test/login" });
+        localStorage.setItem("mx_user_email", "alice@example.com");
+        jest.spyOn(MatrixPassword, "getMatrixPassword").mockReturnValue(undefined);
+        renderPasswordAuth();
+
+        await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(
+            await screen.findByText("Matrix password is not configured. Restart the app after setting MATRIX_PASSWORD."),
+        ).toBeInTheDocument();
+        expect(submitAuthDict).not.toHaveBeenCalled();
     });
 });

@@ -22,11 +22,16 @@ import AccessibleButton, { type AccessibleButtonKind, type ButtonEvent } from ".
 import Field from "../elements/Field";
 import Spinner from "../elements/Spinner";
 import CaptchaForm from "./CaptchaForm";
+import PasswordVisibilityToggle from "./PasswordVisibilityToggle";
 import { pickBestPolicyLanguage } from "../../../Terms.ts";
 import { EncryptionCardButtons } from "../settings/encryption/EncryptionCardButtons.tsx";
 import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
 import SdkConfig from "../../../SdkConfig";
-import { authenticateViaLoginApi } from "../../../utils/authenticateViaLoginApi";
+import {
+    authenticateViaLoginApi,
+    emailFromMatrixUserId,
+    matrixLocalpartFromUserId,
+} from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
 
 /* This file contains a collection of components which are used by the
@@ -94,6 +99,7 @@ interface IAuthEntryProps {
 
 interface IPasswordAuthEntryState {
     password: string;
+    passwordVisible?: boolean;
     validating?: boolean;
     customError?: string;
 }
@@ -135,13 +141,39 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
-        }
 
-        const staticPassword = getMatrixPassword();
-        console.log("[uia] Matrix password verification stage", {
-            userId: this.props.matrixClient.credentials.userId,
-            usingStaticPassword: Boolean(staticPassword),
-        });
+            // Convay password is not the Synapse password. Complete Matrix UIA with MATRIX_PASSWORD.
+            const staticPassword = getMatrixPassword();
+            if (!staticPassword) {
+                console.warn("[uia] MATRIX_PASSWORD missing → cannot complete Matrix password verification");
+                this.setState({ customError: _t("auth|uia|matrix_password_missing") });
+                return;
+            }
+
+            const userId = this.props.matrixClient.getSafeUserId();
+            const localpart = matrixLocalpartFromUserId(userId);
+            if (!localpart) {
+                console.warn("[uia] no Matrix localpart resolved → cannot complete Matrix password verification");
+                this.setState({ customError: _t("auth|incorrect_password") });
+                return;
+            }
+
+            console.log("[uia] Matrix password verification stage", {
+                userId,
+                localpart,
+                usingStaticPassword: true,
+            });
+
+            this.props.submitAuthDict({
+                type: AuthType.Password,
+                identifier: {
+                    type: "m.id.user",
+                    user: localpart,
+                },
+                password: staticPassword,
+            });
+            return;
+        }
 
         this.props.submitAuthDict({
             type: AuthType.Password,
@@ -149,7 +181,7 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 type: "m.id.user",
                 user: this.props.matrixClient.credentials.userId,
             },
-            password: staticPassword || this.state.password,
+            password: this.state.password,
         });
     };
 
@@ -157,6 +189,11 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
         const stored = localStorage.getItem("mx_user_email");
         if (stored) {
             return stored;
+        }
+
+        const derived = emailFromMatrixUserId(this.props.matrixClient.getSafeUserId());
+        if (derived) {
+            return derived;
         }
 
         try {
@@ -211,12 +248,20 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 <form onSubmit={this.onSubmit} className="mx_InteractiveAuthEntryComponents_passwordSection">
                     <Field
                         className={passwordBoxClass}
-                        type="password"
+                        type={this.state.passwordVisible ? "text" : "password"}
                         name="passwordField"
                         label={_t("common|password")}
                         autoFocus={true}
                         value={this.state.password}
                         onChange={this.onPasswordFieldChange}
+                        postfixComponent={
+                            <PasswordVisibilityToggle
+                                visible={!!this.state.passwordVisible}
+                                onToggle={() =>
+                                    this.setState(({ passwordVisible }) => ({ passwordVisible: !passwordVisible }))
+                                }
+                            />
+                        }
                     />
                     {errorSection}
                     <div className="mx_button_row">{submitButtonOrSpinner}</div>

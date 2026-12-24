@@ -172,6 +172,22 @@ describe("<PasswordAuthEntry/>", () => {
         localStorage.clear();
     });
 
+    it("shows and hides the password without submitting the form", async () => {
+        renderPasswordAuth();
+
+        const passwordField = screen.getByLabelText("Password");
+        await userEvent.type(passwordField, "convay-secret");
+        expect(passwordField).toHaveAttribute("type", "password");
+
+        await userEvent.click(screen.getByRole("button", { name: "Show" }));
+        expect(passwordField).toHaveAttribute("type", "text");
+        expect(passwordField).toHaveValue("convay-secret");
+
+        await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+        expect(passwordField).toHaveAttribute("type", "password");
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
     it("submits MATRIX_PASSWORD and the Matrix localpart after Convay password verification", async () => {
         SdkConfig.put({ login_api: "https://example.test/login" });
         localStorage.setItem("mx_user_email", "alice@example.com");

@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import { type AuthDict, type IAuthData, type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
+import { AuthType } from "matrix-js-sdk/src/interactive-auth";
 
 import { SSOAuthEntry } from "./components/views/auth/InteractiveAuthEntryComponents";
 import Modal from "./Modal";
@@ -66,9 +67,18 @@ export async function createCrossSigning(cli: MatrixClient): Promise<void> {
     });
 }
 
+/**
+ * Upload the cross-signing keys, handling user-interactive auth if the homeserver requires it.
+ *
+ * @param matrixClient The Matrix Client to use
+ * @param makeRequest Function which makes the upload request with the given auth data
+ * @param passwordAuth Password auth collected from the user in advance. If the homeserver accepts a password on its
+ *     own, this is submitted straight away instead of prompting the user.
+ */
 export async function uiAuthCallback(
     matrixClient: MatrixClient,
     makeRequest: (authData: AuthDict | null) => Promise<void>,
+    passwordAuth?: AuthDict,
 ): Promise<void> {
     const loggedMakeRequest = async (authData: AuthDict | null): Promise<void> => {
         console.log("[uia] device signing upload request", describeUiAuth(authData));
@@ -87,6 +97,13 @@ export async function uiAuthCallback(
         if (!(error instanceof MatrixError) || !error.data || !error.data.flows) {
             // Not a UIA response
             throw error;
+        }
+
+        const { flows, session } = error.data as IAuthData;
+        const acceptsPasswordOnly = flows?.some(({ stages }) => stages.length === 1 && stages[0] === AuthType.Password);
+        if (passwordAuth && acceptsPasswordOnly) {
+            await loggedMakeRequest({ ...passwordAuth, session });
+            return;
         }
 
         const dialogAesthetics = {

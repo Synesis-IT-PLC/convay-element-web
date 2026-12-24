@@ -10,14 +10,17 @@ import CheckIcon from "@vector-im/compound-design-tokens/assets/web/icons/check"
 import InfoIcon from "@vector-im/compound-design-tokens/assets/web/icons/info";
 import ErrorIcon from "@vector-im/compound-design-tokens/assets/web/icons/error-solid";
 import React, { type JSX, useState } from "react";
+import { AuthType, type AuthDict, type IAuthData } from "matrix-js-sdk/src/interactive-auth";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import { _t } from "../../../../languageHandler";
+import SdkConfig from "../../../../SdkConfig";
+import InteractiveAuth, { type InteractiveAuthCallback } from "../../../structures/InteractiveAuth";
 import { EncryptionCard } from "./EncryptionCard";
-import { uiAuthCallback } from "../../../../CreateCrossSigning";
 import { EncryptionCardButtons } from "./EncryptionCardButtons";
 import { EncryptionCardEmphasisedContent } from "./EncryptionCardEmphasisedContent";
 import { useMatrixClientContext } from "../../../../contexts/MatrixClientContext";
+import { resetIdentity } from "../../../../utils/crypto/resetIdentity";
 
 interface ResetIdentityBodyProps {
     /**
@@ -57,6 +60,19 @@ interface ResetIdentityBodyProps {
 export type ResetIdentityBodyVariant = "compromised" | "forgot" | "sync_failed" | "confirm" | "no_verification_method";
 
 /**
+ * The step of the reset that the user is on.
+ *
+ * "password" is only used when `login_api` is configured. Otherwise, the user is asked to authenticate during the reset.
+ */
+type Step = "confirm" | "password" | "in_progress";
+
+/** Makes {@link InteractiveAuth} show the password stage without asking the homeserver which stages it supports. */
+const PASSWORD_AUTH_DATA: IAuthData = { flows: [{ stages: [AuthType.Password] }], params: {} };
+
+/** Hands the auth data entered by the user back to us, instead of making a request with it. */
+const returnAuth = async (auth: AuthDict | null): Promise<AuthDict | null> => auth;
+
+/**
  * User interface component allowing the user to reset their cryptographic identity.
  *
  * Used by {@link ResetIdentityPanel}.
@@ -64,10 +80,67 @@ export type ResetIdentityBodyVariant = "compromised" | "forgot" | "sync_failed" 
 export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIdentityBodyProps): JSX.Element {
     const matrixClient = useMatrixClientContext();
 
-    // After the user clicks "Continue", we disable the button so it can't be
-    // clicked again, and warn the user not to close the window.
-    const [inProgress, setInProgress] = useState(false);
+    const [step, setStep] = useState<Step>("confirm");
     const [error, setError] = useState<string | null>(null);
+
+    // Whilst the reset is running, we disable the "Continue" button so it can't be
+    // clicked again, and warn the user not to close the window.
+    const inProgress = step === "in_progress";
+
+    const onFailed = (e: unknown): void => {
+        logger.error("Failed to reset identity", e);
+        const detail = e instanceof Error ? e.message : String(e);
+        setError(`${_t("settings|encryption|advanced|reset_failed")} ${detail}`);
+        setStep("confirm");
+    };
+
+    const startReset = async (passwordAuth?: AuthDict): Promise<void> => {
+        setStep("in_progress");
+        try {
+            await resetIdentity(matrixClient, passwordAuth);
+            onReset();
+        } catch (e) {
+            onFailed(e);
+        }
+    };
+
+    const onContinueClick = async (): Promise<void> => {
+        setError(null);
+        if (SdkConfig.get("login_api")) {
+            // Ask for the password before anything is reset: see `resetIdentity` for why.
+            setStep("password");
+        } else {
+            await startReset();
+        }
+    };
+
+    const onPasswordAuthFinished: InteractiveAuthCallback<AuthDict | null> = async (success, result): Promise<void> => {
+        if (success) {
+            await startReset(result as AuthDict);
+        } else {
+            onFailed(result);
+        }
+    };
+
+    if (step === "password") {
+        // This is shown in place rather than in a dialog, because opening another dialog would unmount this component
+        // when it is itself inside one, and so lose track of the reset being in progress.
+        return (
+            <EncryptionCard Icon={ErrorIcon} destructive={true} title={titleForVariant(variant)}>
+                <InteractiveAuth
+                    matrixClient={matrixClient}
+                    authData={PASSWORD_AUTH_DATA}
+                    makeRequest={returnAuth}
+                    onAuthFinished={onPasswordAuthFinished}
+                />
+                <EncryptionCardButtons>
+                    <Button kind="tertiary" onClick={onCancelClick}>
+                        {_t("action|cancel")}
+                    </Button>
+                </EncryptionCardButtons>
+            </EncryptionCard>
+        );
+    }
 
     return (
         <EncryptionCard Icon={ErrorIcon} destructive={true} title={titleForVariant(variant)}>
@@ -91,25 +164,7 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
                 </EncryptionCardEmphasisedContent>
             )}
             <EncryptionCardButtons>
-                <Button
-                    destructive={true}
-                    disabled={inProgress}
-                    onClick={async () => {
-                        setInProgress(true);
-                        setError(null);
-                        try {
-                            await matrixClient
-                                .getCrypto()
-                                ?.resetEncryption((makeRequest) => uiAuthCallback(matrixClient, makeRequest));
-                            onReset();
-                        } catch (e) {
-                            logger.error("Failed to reset identity", e);
-                            const detail = e instanceof Error ? e.message : String(e);
-                            setError(`${_t("settings|encryption|advanced|reset_failed")} ${detail}`);
-                            setInProgress(false);
-                        }
-                    }}
-                >
+                <Button destructive={true} disabled={inProgress} onClick={onContinueClick}>
                     {inProgress ? (
                         <>
                             <InlineSpinner /> {_t("settings|encryption|advanced|reset_in_progress")}

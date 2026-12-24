@@ -22,6 +22,7 @@ import AccessibleButton, { type AccessibleButtonKind, type ButtonEvent } from ".
 import Field from "../elements/Field";
 import Spinner from "../elements/Spinner";
 import CaptchaForm from "./CaptchaForm";
+import PasswordVisibilityToggle from "./PasswordVisibilityToggle";
 import { pickBestPolicyLanguage } from "../../../Terms.ts";
 import { EncryptionCardButtons } from "../settings/encryption/EncryptionCardButtons.tsx";
 import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
@@ -98,6 +99,7 @@ interface IAuthEntryProps {
 
 interface IPasswordAuthEntryState {
     password: string;
+    passwordVisible?: boolean;
     validating?: boolean;
     customError?: string;
 }
@@ -246,12 +248,20 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 <form onSubmit={this.onSubmit} className="mx_InteractiveAuthEntryComponents_passwordSection">
                     <Field
                         className={passwordBoxClass}
-                        type="password"
+                        type={this.state.passwordVisible ? "text" : "password"}
                         name="passwordField"
                         label={_t("common|password")}
                         autoFocus={true}
                         value={this.state.password}
                         onChange={this.onPasswordFieldChange}
+                        postfixComponent={
+                            <PasswordVisibilityToggle
+                                visible={!!this.state.passwordVisible}
+                                onToggle={() =>
+                                    this.setState(({ passwordVisible }) => ({ passwordVisible: !passwordVisible }))
+                                }
+                            />
+                        }
                     />
                     {errorSection}
                     <div className="mx_button_row">{submitButtonOrSpinner}</div>

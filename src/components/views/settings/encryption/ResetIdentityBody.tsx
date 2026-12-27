@@ -12,6 +12,7 @@ import ErrorIcon from "@vector-im/compound-design-tokens/assets/web/icons/error-
 import React, { type JSX, useState } from "react";
 import { AuthType, type AuthDict, type IAuthData } from "matrix-js-sdk/src/interactive-auth";
 import { logger } from "matrix-js-sdk/src/logger";
+import { MatrixError } from "matrix-js-sdk/src/matrix";
 
 import { _t } from "../../../../languageHandler";
 import SdkConfig from "../../../../SdkConfig";
@@ -88,9 +89,13 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     const inProgress = step === "in_progress";
 
     const onFailed = (e: unknown): void => {
+        // The details are only for the console: they can be long, and mean nothing to the user.
         logger.error("Failed to reset identity", e);
-        const detail = e instanceof Error ? e.message : String(e);
-        setError(`${_t("settings|encryption|advanced|reset_failed")} ${detail}`);
+        setError(
+            isDeviceOutOfSync(e)
+                ? _t("settings|encryption|advanced|reset_failed_out_of_sync")
+                : _t("settings|encryption|advanced|reset_failed"),
+        );
         setStep("confirm");
     };
 
@@ -98,16 +103,20 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
         setStep("in_progress");
         try {
             await resetIdentity(matrixClient, passwordAuth);
-            onReset();
         } catch (e) {
             onFailed(e);
+            return;
         }
+        // Outside the `try`, so that an error in the callback isn't reported as a failed reset.
+        onReset();
     };
 
     const onContinueClick = async (): Promise<void> => {
         setError(null);
         if (SdkConfig.get("login_api")) {
-            // Ask for the password before anything is reset: see `resetIdentity` for why.
+            // Ask for the password before anything is reset: see `resetIdentity` for why. Only `login_api` checks it at
+            // this point. The homeserver checks its own password when the new keys are uploaded, by which time the old
+            // key backup and secret storage are already deleted, so a failure there cannot be undone.
             setStep("password");
         } else {
             await startReset();
@@ -189,7 +198,18 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     );
 }
 
-function titleForVariant(variant: ResetIdentityBodyVariant): string {
+/**
+ * Whether the reset failed because the homeserver holds different one-time keys for this device than we do.
+ *
+ * This happens if the local crypto store was recreated but the device ID stayed the same. Trying again doesn't help: the
+ * user needs a new device ID, which they get by logging in again. Synapse has no specific error code for this.
+ */
+function isDeviceOutOfSync(error: unknown): boolean {
+    return error instanceof MatrixError && /one time key .* already exists/i.test(error.message);
+}
+
+/** The title that {@link ResetIdentityBody} shows for the given variant. */
+export function titleForVariant(variant: ResetIdentityBodyVariant): string {
     switch (variant) {
         case "compromised":
         case "confirm":

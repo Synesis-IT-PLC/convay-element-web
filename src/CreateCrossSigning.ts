@@ -14,36 +14,6 @@ import { SSOAuthEntry } from "./components/views/auth/InteractiveAuthEntryCompon
 import Modal from "./Modal";
 import { _t } from "./languageHandler";
 import InteractiveAuthDialog from "./components/views/dialogs/InteractiveAuthDialog";
-import { getMatrixPassword } from "./utils/matrixPassword";
-
-function describeUiAuth(authData: AuthDict | null): Record<string, unknown> {
-    const matrixPassword = getMatrixPassword();
-    const auth = (authData ?? {}) as Record<string, unknown>;
-    const identifier = auth.identifier as { user?: string } | undefined;
-    const password = typeof auth.password === "string" ? auth.password : undefined;
-    return {
-        hasAuth: authData !== null,
-        type: auth.type,
-        user: identifier?.user ?? auth.user,
-        hasSession: Boolean(auth.session),
-        passwordLength: password?.length ?? 0,
-        passwordMatchesMatrixPassword: Boolean(matrixPassword && password === matrixPassword),
-    };
-}
-
-function describeUiAuthError(error: unknown): Record<string, unknown> {
-    if (!(error instanceof MatrixError)) {
-        return { message: error instanceof Error ? error.message : String(error) };
-    }
-    return {
-        httpStatus: error.httpStatus,
-        errcode: error.errcode,
-        error: error.error,
-        flows: error.data?.flows,
-        completed: error.data?.completed,
-        hasSession: Boolean(error.data?.session),
-    };
-}
 
 /**
  * Ensures that cross signing keys are created and uploaded for the user.
@@ -80,19 +50,8 @@ export async function uiAuthCallback(
     makeRequest: (authData: AuthDict | null) => Promise<void>,
     passwordAuth?: AuthDict,
 ): Promise<void> {
-    const loggedMakeRequest = async (authData: AuthDict | null): Promise<void> => {
-        console.log("[uia] device signing upload request", describeUiAuth(authData));
-        try {
-            await makeRequest(authData);
-            console.log("[uia] device signing upload succeeded");
-        } catch (error) {
-            console.warn("[uia] device signing upload failed", describeUiAuthError(error));
-            throw error;
-        }
-    };
-
     try {
-        await loggedMakeRequest(null);
+        await makeRequest(null);
     } catch (error) {
         if (!(error instanceof MatrixError) || !error.data || !error.data.flows) {
             // Not a UIA response
@@ -102,7 +61,7 @@ export async function uiAuthCallback(
         const { flows, session } = error.data as IAuthData;
         const acceptsPasswordOnly = flows?.some(({ stages }) => stages.length === 1 && stages[0] === AuthType.Password);
         if (passwordAuth && acceptsPasswordOnly) {
-            await loggedMakeRequest({ ...passwordAuth, session });
+            await makeRequest({ ...passwordAuth, session });
             return;
         }
 
@@ -124,7 +83,7 @@ export async function uiAuthCallback(
         const { finished } = Modal.createDialog(InteractiveAuthDialog, {
             title: "",
             matrixClient,
-            makeRequest: loggedMakeRequest,
+            makeRequest,
             authData: error.data as IAuthData,
             aestheticsForStagePhases: {
                 [SSOAuthEntry.LOGIN_TYPE]: dialogAesthetics,

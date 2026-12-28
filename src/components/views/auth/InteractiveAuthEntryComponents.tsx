@@ -34,6 +34,7 @@ import {
     possibleEmailsFromMatrixUserId,
 } from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
+import { maskUsername } from "../../../utils/maskForLog";
 
 /* This file contains a collection of components which are used by the
  * InteractiveAuth to prompt the user to enter the information needed
@@ -138,6 +139,7 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
             this.setState({ validating: false });
 
             if (!isValid) {
+                console.warn("[uia] custom login api rejected → stop");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
@@ -156,6 +158,8 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
+
+            console.log("[uia] Matrix password verification stage | username:", maskUsername(localpart));
 
             this.props.submitAuthDict({
                 type: AuthType.Password,

@@ -39,6 +39,7 @@ import {
     setPendingLoginApiSession,
 } from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
+import { maskUrl, maskUsername } from "../../../utils/maskForLog";
 
 interface IProps {
     serverConfig: ValidatedServerConfig;
@@ -199,7 +200,12 @@ export default class LoginComponent extends React.PureComponent<IProps, IState> 
         let matrixPassword = password;
         clearPendingLoginApiSession();
         const isEmail = !!username && username.indexOf("@") > 0;
-        console.log("[login_api] password login | isEmail:", isEmail, "| login_api:", SdkConfig.get("login_api"));
+        console.log(
+            "[login_api] password login | isEmail:",
+            isEmail,
+            "| login_api:",
+            maskUrl(SdkConfig.get("login_api")),
+        );
         if (SdkConfig.get("login_api") && isEmail) {
             const result = await loginViaLoginApi(username!, password);
             if (this.unmounted) return;
@@ -217,7 +223,7 @@ export default class LoginComponent extends React.PureComponent<IProps, IState> 
         }
 
         const matrixUsername = isEmail ? matrixUsernameFromEmail(username!) : username;
-        console.log("[login_api] matrix username:", matrixUsername);
+        console.log("[login_api] matrix username:", maskUsername(matrixUsername));
 
         this.loginLogic.loginViaPassword(matrixUsername, phoneCountry, phoneNumber, matrixPassword).then(
             (data) => {

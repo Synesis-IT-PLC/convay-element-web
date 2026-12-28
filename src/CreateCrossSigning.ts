@@ -14,6 +14,19 @@ import { SSOAuthEntry } from "./components/views/auth/InteractiveAuthEntryCompon
 import Modal from "./Modal";
 import { _t } from "./languageHandler";
 import InteractiveAuthDialog from "./components/views/dialogs/InteractiveAuthDialog";
+import { maskUsername } from "./utils/maskForLog";
+
+/** The parts of the auth data that are safe to log. Never add anything about the password here. */
+function describeUiAuth(authData: AuthDict | null): Record<string, unknown> {
+    const { type, identifier } = (authData ?? {}) as { type?: string; identifier?: { user?: string } };
+    return { hasAuth: authData !== null, type, username: maskUsername(identifier?.user) };
+}
+
+/** The parts of the error that are safe to log. The message is left out since it can contain keys and user IDs. */
+function describeUiAuthError(error: unknown): Record<string, unknown> {
+    if (error instanceof MatrixError) return { httpStatus: error.httpStatus, errcode: error.errcode };
+    return { name: error instanceof Error ? error.name : typeof error };
+}
 
 /**
  * Ensures that cross signing keys are created and uploaded for the user.
@@ -50,8 +63,19 @@ export async function uiAuthCallback(
     makeRequest: (authData: AuthDict | null) => Promise<void>,
     passwordAuth?: AuthDict,
 ): Promise<void> {
+    const loggedMakeRequest = async (authData: AuthDict | null): Promise<void> => {
+        console.log("[uia] device signing upload request", describeUiAuth(authData));
+        try {
+            await makeRequest(authData);
+            console.log("[uia] device signing upload succeeded");
+        } catch (error) {
+            console.warn("[uia] device signing upload failed", describeUiAuthError(error));
+            throw error;
+        }
+    };
+
     try {
-        await makeRequest(null);
+        await loggedMakeRequest(null);
     } catch (error) {
         if (!(error instanceof MatrixError) || !error.data || !error.data.flows) {
             // Not a UIA response
@@ -61,7 +85,7 @@ export async function uiAuthCallback(
         const { flows, session } = error.data as IAuthData;
         const acceptsPasswordOnly = flows?.some(({ stages }) => stages.length === 1 && stages[0] === AuthType.Password);
         if (passwordAuth && acceptsPasswordOnly) {
-            await makeRequest({ ...passwordAuth, session });
+            await loggedMakeRequest({ ...passwordAuth, session });
             return;
         }
 
@@ -83,7 +107,7 @@ export async function uiAuthCallback(
         const { finished } = Modal.createDialog(InteractiveAuthDialog, {
             title: "",
             matrixClient,
-            makeRequest,
+            makeRequest: loggedMakeRequest,
             authData: error.data as IAuthData,
             aestheticsForStagePhases: {
                 [SSOAuthEntry.LOGIN_TYPE]: dialogAesthetics,

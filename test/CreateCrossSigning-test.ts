@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 import { HTTPError, type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
 import { mocked } from "jest-mock";
 
-import { createCrossSigning } from "../src/CreateCrossSigning";
+import { createCrossSigning, uiAuthCallback } from "../src/CreateCrossSigning";
 import { createTestClient } from "./test-utils";
 import Modal from "../src/Modal";
 
@@ -80,6 +80,31 @@ describe("CreateCrossSigning", () => {
         await authUploadDeviceSigningKeys!(makeRequest);
         expect(makeRequest).not.toHaveBeenCalledWith();
         expect(createDialog).toHaveBeenCalled();
+    });
+
+    it("should not log the username or password", async () => {
+        const logged: unknown[][] = [];
+        jest.spyOn(console, "log").mockImplementation((...args) => void logged.push(args));
+        jest.spyOn(console, "warn").mockImplementation((...args) => void logged.push(args));
+
+        const makeRequest = jest
+            .fn()
+            .mockRejectedValueOnce(new MatrixError({ flows: [{ stages: ["m.login.password"] }], session: "s" }, 401))
+            .mockResolvedValueOnce(undefined);
+        const passwordAuth = {
+            type: "m.login.password",
+            identifier: { type: "m.id.user", user: "crux.hareatexample.com" },
+            password: "matrix-secret",
+        };
+        await uiAuthCallback(client, makeRequest, passwordAuth);
+
+        expect(makeRequest).toHaveBeenLastCalledWith({ ...passwordAuth, session: "s" });
+        const output = JSON.stringify(logged);
+        expect(output).toContain("crux***");
+        expect(output).not.toContain("crux.hare");
+        expect(output).not.toContain("matrix-secret");
+        expect(output).not.toMatch(/password(Length|Matches)/);
+        jest.restoreAllMocks();
     });
 
     it("should throw error if server fails with something other than UIA", async () => {

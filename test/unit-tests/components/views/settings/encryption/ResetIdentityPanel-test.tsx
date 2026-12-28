@@ -6,7 +6,8 @@
  */
 
 import React from "react";
-import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { logger } from "matrix-js-sdk/src/logger";
+import { type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
 import { sleep } from "matrix-js-sdk/src/utils";
 import { render, screen, waitFor } from "jest-matrix-react";
 import userEvent from "@testing-library/user-event";
@@ -123,13 +124,44 @@ describe("<ResetIdentityPanel />", () => {
             withClientContextRenderOptions(matrixClient),
         );
 
-        jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(new Error("auth failed"));
+        const error = new Error("auth failed");
+        jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(error);
+        const logError = jest.spyOn(logger, "error");
 
         await user.click(screen.getByRole("button", { name: "Continue" }));
 
-        expect(await screen.findByRole("alert")).toHaveTextContent("Failed to reset identity. Please try again.");
+        // The details go to the console, not the screen
+        expect((await screen.findByRole("alert")).textContent).toBe("Failed to reset identity. Please try again.");
+        expect(logError).toHaveBeenCalledWith("Failed to reset identity", error);
         expect(onReset).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    });
+
+    it("should tell the user to sign in again when the homeserver has other keys for this device", async () => {
+        const user = userEvent.setup();
+        const onReset = jest.fn();
+        render(
+            <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={jest.fn()} />,
+            withClientContextRenderOptions(matrixClient),
+        );
+
+        const error = new MatrixError(
+            {
+                errcode: "M_UNKNOWN",
+                error: 'One time key signed_curve25519:AAAAAAAAAA0 already exists. Old key: {"key":"old"}; new key: {}',
+            },
+            400,
+        );
+        jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(error);
+        const logError = jest.spyOn(logger, "error");
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "This session is out of sync. Please sign out and sign in again.",
+        );
+        expect(logError).toHaveBeenCalledWith("Failed to reset identity", error);
+        expect(onReset).not.toHaveBeenCalled();
     });
 
     it("should show an error when the new private keys are missing after the reset", async () => {
@@ -143,9 +175,7 @@ describe("<ResetIdentityPanel />", () => {
 
         await user.click(screen.getByRole("button", { name: "Continue" }));
 
-        expect(await screen.findByRole("alert")).toHaveTextContent(
-            "The new identity keys are missing from this device.",
-        );
+        expect((await screen.findByRole("alert")).textContent).toBe("Failed to reset identity. Please try again.");
         expect(matrixClient.getCrypto()!.resetEncryption).toHaveBeenCalled();
         expect(onReset).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();

@@ -29,8 +29,9 @@ import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
 import SdkConfig from "../../../SdkConfig";
 import {
     authenticateViaLoginApi,
-    emailFromMatrixUserId,
     matrixLocalpartFromUserId,
+    matrixUsernameFromEmail,
+    possibleEmailsFromMatrixUserId,
 } from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
 
@@ -127,7 +128,7 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
         if (loginApi) {
             const email = await this.getUserEmail();
             if (!email) {
-                console.warn("[uia] no email resolved → cannot run custom login api");
+                logger.warn("Cannot check the password with login_api: the user's email is unknown");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
@@ -137,7 +138,6 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
             this.setState({ validating: false });
 
             if (!isValid) {
-                console.warn("[uia] custom login api rejected → stop");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
@@ -145,24 +145,17 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
             // Convay password is not the Synapse password. Complete Matrix UIA with MATRIX_PASSWORD.
             const staticPassword = getMatrixPassword();
             if (!staticPassword) {
-                console.warn("[uia] MATRIX_PASSWORD missing → cannot complete Matrix password verification");
+                logger.error("Cannot authenticate with the homeserver: MATRIX_PASSWORD was not set at build time");
                 this.setState({ customError: _t("auth|uia|matrix_password_missing") });
                 return;
             }
 
-            const userId = this.props.matrixClient.getSafeUserId();
-            const localpart = matrixLocalpartFromUserId(userId);
+            const localpart = matrixLocalpartFromUserId(this.props.matrixClient.getSafeUserId());
             if (!localpart) {
-                console.warn("[uia] no Matrix localpart resolved → cannot complete Matrix password verification");
+                logger.warn("Cannot authenticate with the homeserver: the user ID has no localpart");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
-
-            console.log("[uia] Matrix password verification stage", {
-                userId,
-                localpart,
-                usingStaticPassword: true,
-            });
 
             this.props.submitAuthDict({
                 type: AuthType.Password,
@@ -186,24 +179,29 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
     };
 
     private async getUserEmail(): Promise<string | undefined> {
+        const userId = this.props.matrixClient.getSafeUserId();
+        const possibleEmails = possibleEmailsFromMatrixUserId(userId);
+
+        // If the username could have come from several emails, the stored one may be a wrong guess saved by an earlier
+        // version, so look for a better one first.
         const stored = localStorage.getItem("mx_user_email");
-        if (stored) {
+        if (stored && possibleEmails.length <= 1) {
             return stored;
         }
 
-        const derived = emailFromMatrixUserId(this.props.matrixClient.getSafeUserId());
-        if (derived) {
-            return derived;
-        }
-
+        let registered: string[] = [];
         try {
             const { threepids } = await this.props.matrixClient.getThreePids();
-            return threepids.find((t) => t.medium === "email")?.address;
+            registered = threepids.filter((t) => t.medium === "email").map((t) => t.address);
         } catch (error) {
             logger.warn("Failed to fetch threepids for password validation", error);
-            return undefined;
         }
-    };
+
+        const localpart = matrixLocalpartFromUserId(userId);
+        const matching = registered.find((email) => matrixUsernameFromEmail(email) === localpart);
+        // As a last resort, split the username at the last "at", since domains rarely contain it.
+        return matching ?? stored ?? registered[0] ?? possibleEmails.at(-1);
+    }
 
     private onPasswordFieldChange = (ev: ChangeEvent<HTMLInputElement>): void => {
         // enable the submit button iff the password is non-empty

@@ -10,7 +10,7 @@ import React from "react";
 import { render, screen, waitFor, act, fireEvent } from "jest-matrix-react";
 import { AuthType } from "matrix-js-sdk/src/interactive-auth";
 import userEvent from "@testing-library/user-event";
-import { type Policy } from "matrix-js-sdk/src/matrix";
+import { type Policy, ThreepidMedium } from "matrix-js-sdk/src/matrix";
 
 import {
     EmailIdentityAuthEntry,
@@ -141,10 +141,18 @@ describe("<TermsAuthEntry/>", () => {
 describe("<PasswordAuthEntry/>", () => {
     const submitAuthDict = jest.fn();
 
-    const renderPasswordAuth = () => {
+    const renderPasswordAuth = (userId = "@aliceatexample.com:matrix.org", registeredEmails: string[] = []) => {
         const matrixClient = createTestClient();
-        matrixClient.credentials = { userId: "@aliceatexample.com:matrix.org" };
-        jest.spyOn(matrixClient, "getSafeUserId").mockReturnValue("@aliceatexample.com:matrix.org");
+        matrixClient.credentials = { userId };
+        jest.spyOn(matrixClient, "getSafeUserId").mockReturnValue(userId);
+        jest.spyOn(matrixClient, "getThreePids").mockResolvedValue({
+            threepids: registeredEmails.map((address) => ({
+                medium: ThreepidMedium.Email,
+                address,
+                added_at: 0,
+                validated_at: 0,
+            })),
+        });
 
         return render(
             <PasswordAuthEntry
@@ -217,9 +225,46 @@ describe("<PasswordAuthEntry/>", () => {
         await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
         await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-        expect(
-            await screen.findByText("Matrix password is not configured. Restart the app after setting MATRIX_PASSWORD."),
-        ).toBeInTheDocument();
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "We can't confirm your identity because this app isn't set up correctly. Please contact your administrator.",
+        );
         expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    describe("choosing the email to check the password with", () => {
+        const AMBIGUOUS_USER_ID = "@userateducation.gov.bd:matrix.org";
+
+        const submitAndGetEmail = async (userId: string, registeredEmails: string[]): Promise<string> => {
+            SdkConfig.put({ login_api: "https://example.test/login" });
+            renderPasswordAuth(userId, registeredEmails);
+            await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
+            await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+            await waitFor(() => expect(LoginApi.authenticateViaLoginApi).toHaveBeenCalledTimes(1));
+            return jest.mocked(LoginApi.authenticateViaLoginApi).mock.calls[0][0];
+        };
+
+        it("uses the registered email rather than guessing from an ambiguous username", async () => {
+            expect(await submitAndGetEmail(AMBIGUOUS_USER_ID, ["user@education.gov.bd"])).toBe("user@education.gov.bd");
+        });
+
+        it("uses the registered email rather than a wrong guess saved earlier", async () => {
+            localStorage.setItem("mx_user_email", "userateduc@ion.gov.bd");
+            expect(await submitAndGetEmail(AMBIGUOUS_USER_ID, ["user@education.gov.bd"])).toBe("user@education.gov.bd");
+        });
+
+        it("keeps the stored email if the registered one doesn't belong to the username", async () => {
+            localStorage.setItem("mx_user_email", "user@education.gov.bd");
+            expect(await submitAndGetEmail(AMBIGUOUS_USER_ID, ["other@example.com"])).toBe("user@education.gov.bd");
+        });
+
+        it("uses the registered email rather than one derived from the username", async () => {
+            expect(await submitAndGetEmail("@aliceatexample.com:matrix.org", ["alice@work.example"])).toBe(
+                "alice@work.example",
+            );
+        });
+
+        it("derives the email from the username if there is no other source", async () => {
+            expect(await submitAndGetEmail("@aliceatexample.com:matrix.org", [])).toBe("alice@example.com");
+        });
     });
 });

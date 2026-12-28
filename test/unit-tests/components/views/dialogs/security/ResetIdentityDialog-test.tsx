@@ -56,6 +56,15 @@ describe("ResetIdentityDialog", () => {
         expect(client.getCrypto()?.resetEncryption).not.toHaveBeenCalled();
     });
 
+    it("should have an accessible name", () => {
+        mockClient();
+        render(<ResetIdentityDialog onFinished={jest.fn()} onReset={jest.fn()} variant="compromised" />);
+
+        const title = "Are you sure you want to reset your identity?";
+        expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    });
+
     it("should be possible to type the password when opened on top of another dialog", async () => {
         SdkConfig.put({ login_api: "https://example.test/login" });
         mockClient();

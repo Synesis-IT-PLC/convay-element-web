@@ -10,6 +10,7 @@ import React from "react";
 import { render, screen, waitFor, act, fireEvent } from "jest-matrix-react";
 import { AuthType } from "matrix-js-sdk/src/interactive-auth";
 import userEvent from "@testing-library/user-event";
+import { logger } from "matrix-js-sdk/src/logger";
 import { type Policy, ThreepidMedium } from "matrix-js-sdk/src/matrix";
 
 import {
@@ -22,6 +23,7 @@ import { createTestClient } from "../../../../test-utils";
 import SdkConfig from "../../../../../src/SdkConfig";
 import * as LoginApi from "../../../../../src/utils/authenticateViaLoginApi";
 import * as MatrixPassword from "../../../../../src/utils/matrixPassword";
+import * as VerifyMatrixPassword from "../../../../../src/utils/verifyMatrixPassword";
 
 describe("<EmailIdentityAuthEntry/>", () => {
     const renderIdentityAuth = () => {
@@ -172,6 +174,7 @@ describe("<PasswordAuthEntry/>", () => {
         SdkConfig.reset();
         jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(true);
         jest.spyOn(MatrixPassword, "getMatrixPassword").mockReturnValue("matrix-secret");
+        jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockResolvedValue(true);
     });
 
     afterEach(() => {
@@ -206,6 +209,7 @@ describe("<PasswordAuthEntry/>", () => {
 
         await waitFor(() => expect(submitAuthDict).toHaveBeenCalledTimes(1));
         expect(LoginApi.authenticateViaLoginApi).toHaveBeenCalledWith("alice@example.com", "convay-secret");
+        expect(VerifyMatrixPassword.verifyMatrixPassword).toHaveBeenCalledTimes(1);
         expect(submitAuthDict).toHaveBeenCalledWith({
             type: AuthType.Password,
             identifier: {
@@ -220,6 +224,7 @@ describe("<PasswordAuthEntry/>", () => {
         SdkConfig.put({ login_api: "https://example.test/login" });
         localStorage.setItem("mx_user_email", "alice@example.com");
         jest.spyOn(MatrixPassword, "getMatrixPassword").mockReturnValue(undefined);
+        jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockResolvedValue(false);
         renderPasswordAuth();
 
         await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
@@ -227,6 +232,51 @@ describe("<PasswordAuthEntry/>", () => {
 
         expect(await screen.findByRole("alert")).toHaveTextContent(
             "We can't confirm your identity because this app isn't set up correctly. Please contact your administrator.",
+        );
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    it("does not submit Matrix auth or check MATRIX_PASSWORD when the Convay password is wrong", async () => {
+        SdkConfig.put({ login_api: "https://example.test/login" });
+        localStorage.setItem("mx_user_email", "alice@example.com");
+        jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(false);
+        renderPasswordAuth();
+
+        await userEvent.type(screen.getByLabelText("Password"), "wrong");
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect password");
+        expect(VerifyMatrixPassword.verifyMatrixPassword).not.toHaveBeenCalled();
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    it("does not submit Matrix auth when the homeserver rejects MATRIX_PASSWORD", async () => {
+        SdkConfig.put({ login_api: "https://example.test/login" });
+        localStorage.setItem("mx_user_email", "alice@example.com");
+        jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockResolvedValue(false);
+        renderPasswordAuth();
+
+        await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "We can't confirm your identity because this app isn't set up correctly. Please contact your administrator.",
+        );
+        expect(submitAuthDict).not.toHaveBeenCalled();
+    });
+
+    it("does not submit Matrix auth when the homeserver can't be reached", async () => {
+        SdkConfig.put({ login_api: "https://example.test/login" });
+        localStorage.setItem("mx_user_email", "alice@example.com");
+        jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockRejectedValue(new Error("offline"));
+        jest.spyOn(logger, "error").mockImplementation(() => {});
+        renderPasswordAuth();
+
+        await userEvent.type(screen.getByLabelText("Password"), "convay-secret");
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "We couldn't reach the server to confirm your identity. Please try again.",
         );
         expect(submitAuthDict).not.toHaveBeenCalled();
     });
@@ -252,19 +302,28 @@ describe("<PasswordAuthEntry/>", () => {
             expect(await submitAndGetEmail(AMBIGUOUS_USER_ID, ["user@education.gov.bd"])).toBe("user@education.gov.bd");
         });
 
+        it("trusts a stored email that the user logged in with, even if it looks like a guess", async () => {
+            localStorage.setItem("mx_user_email", "fatema@example.com");
+            expect(await submitAndGetEmail("@fatemaatexample.com:matrix.org", [])).toBe("fatema@example.com");
+        });
+
         it("keeps the stored email if the registered one doesn't belong to the username", async () => {
             localStorage.setItem("mx_user_email", "user@education.gov.bd");
             expect(await submitAndGetEmail(AMBIGUOUS_USER_ID, ["other@example.com"])).toBe("user@education.gov.bd");
         });
 
-        it("uses the registered email rather than one derived from the username", async () => {
+        it("uses the email derived from the username rather than an unrelated registered email", async () => {
             expect(await submitAndGetEmail("@aliceatexample.com:matrix.org", ["alice@work.example"])).toBe(
-                "alice@work.example",
+                "alice@example.com",
             );
         });
 
         it("derives the email from the username if there is no other source", async () => {
             expect(await submitAndGetEmail("@aliceatexample.com:matrix.org", [])).toBe("alice@example.com");
+        });
+
+        it("uses a registered email if the username wasn't created from an email", async () => {
+            expect(await submitAndGetEmail("@alice:matrix.org", ["alice@work.example"])).toBe("alice@work.example");
         });
     });
 });

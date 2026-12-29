@@ -111,6 +111,24 @@ export function possibleEmailsFromMatrixUserId(userId: string | null | undefined
 }
 
 /**
+ * The most likely email for this user: the username split at its last "at", since domains rarely contain "at".
+ *
+ * This is right for names containing "at", such as `fatemaatexample.com` -> `fatema@example.com`, but wrong when the
+ * domain contains "at", such as `userateducation.gov.bd` -> `userateduc@ion.gov.bd`.
+ */
+export function emailFromMatrixUserId(userId: string | null | undefined): string | undefined {
+    return possibleEmailsFromMatrixUserId(userId).at(-1);
+}
+
+/**
+ * Whether this email may have been worked out from the username rather than entered by the user or confirmed by
+ * `login_api`. A guessed email can be wrong when the username contains more than one "at".
+ */
+export function isGuessedEmail(email: string, userId: string | null | undefined): boolean {
+    return possibleEmailsFromMatrixUserId(userId).length > 1 && email === emailFromMatrixUserId(userId);
+}
+
+/**
  * Persist the user email and org branding credentials obtained from login_api,
  * mirroring what the /jwt login flow stores. Must run after setLoggedIn and
  * before post-login steps (identity reset / device verification) that need the email.
@@ -120,13 +138,12 @@ export function applyPendingLoginApiSession(client: MatrixClient): void {
     pendingSession = null;
 
     if (!session) {
-        // The user logged in with their username. Don't save a guess, since everything reading this trusts it.
-        const emails = possibleEmailsFromMatrixUserId(client.getUserId());
-        if (emails.length === 1) {
-            localStorage.setItem("mx_user_email", emails[0]);
-            console.log("[login_api] persisted user email derived from username:", maskEmail(emails[0]));
-        } else {
-            console.log("[login_api] user email not persisted, possible emails for username:", emails.length);
+        // The user logged in with their username, so this email is a guess. Remote logout needs it, and the password
+        // check knows not to trust a guessed email, see `isGuessedEmail`.
+        const email = emailFromMatrixUserId(client.getUserId());
+        if (email) {
+            localStorage.setItem("mx_user_email", email);
+            console.log("[login_api] persisted user email derived from username:", maskEmail(email));
         }
         return;
     }

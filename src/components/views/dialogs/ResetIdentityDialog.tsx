@@ -41,10 +41,13 @@ interface ResetIdentityDialogProps {
 export function ResetIdentityDialog({ onFinished, onReset, variant }: ResetIdentityDialogProps): JSX.Element {
     const matrixClient = MatrixClientPeg.safeGet();
 
-    const onResetWrapper: () => void = () => {
-        onReset();
-        // Close the dialog
-        onFinished();
+    const onResetWrapper = (): void => {
+        try {
+            onReset();
+        } finally {
+            // Close the dialog even if the callback fails, so the user isn't left on the spinner
+            onFinished();
+        }
     };
 
     // We wrap the content in `BaseDialog` so that we get a `FocusLock` container; otherwise, if the settings dialog is

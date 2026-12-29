@@ -12,6 +12,7 @@ import SdkConfig from "../../../src/SdkConfig";
 import {
     applyPendingLoginApiSession,
     clearPendingLoginApiSession,
+    isGuessedEmail,
     loginViaLoginApi,
     possibleEmailsFromMatrixUserId,
     setPendingLoginApiSession,
@@ -58,6 +59,19 @@ describe("authenticateViaLoginApi", () => {
         SdkConfig.reset();
     });
 
+    describe("isGuessedEmail", () => {
+        it.each([
+            ["userateduc@ion.gov.bd", "@userateducation.gov.bd:server", true],
+            // Could also be the real email, but it can't be told apart from the guess
+            ["user@education.gov.bd", "@userateducation.gov.bd:server", false],
+            // The name contains "at", so this could be a guess, even though it's right
+            ["fatema@example.com", "@fatemaatexample.com:server", true],
+            ["alice@example.com", "@aliceatexample.com:server", false],
+        ])("%s for %s -> %s", (email, userId, expected) => {
+            expect(isGuessedEmail(email, userId)).toBe(expected);
+        });
+    });
+
     describe("applyPendingLoginApiSession", () => {
         const clientFor = (userId: string): MatrixClient => ({ getUserId: () => userId }) as unknown as MatrixClient;
 
@@ -67,13 +81,19 @@ describe("authenticateViaLoginApi", () => {
             expect(localStorage.getItem("mx_user_email")).toBe("user@education.gov.bd");
         });
 
-        it("saves the email derived from the username if it is the only possible one", () => {
-            applyPendingLoginApiSession(clientFor("@aliceatexample.com:server"));
-            expect(localStorage.getItem("mx_user_email")).toBe("alice@example.com");
+        it.each([
+            // The name contains "at", but the last "at" is still the right place to split
+            ["@fatemaatexample.com:server", "fatema@example.com"],
+            ["@aliceatexample.com:server", "alice@example.com"],
+            // A guess, which the password check knows not to trust
+            ["@userateducation.gov.bd:server", "userateduc@ion.gov.bd"],
+        ])("saves the email derived from the username %s, which remote logout needs", (userId, email) => {
+            applyPendingLoginApiSession(clientFor(userId));
+            expect(localStorage.getItem("mx_user_email")).toBe(email);
         });
 
-        it("doesn't save a guess if the username is ambiguous", () => {
-            applyPendingLoginApiSession(clientFor("@userateducation.gov.bd:server"));
+        it("saves nothing if the username wasn't created from an email", () => {
+            applyPendingLoginApiSession(clientFor("@alice:server"));
             expect(localStorage.getItem("mx_user_email")).toBeNull();
         });
     });

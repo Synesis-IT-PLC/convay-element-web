@@ -15,6 +15,7 @@ import userEvent from "@testing-library/user-event";
 import SdkConfig from "../../../../../../src/SdkConfig";
 import * as LoginApi from "../../../../../../src/utils/authenticateViaLoginApi";
 import * as MatrixPassword from "../../../../../../src/utils/matrixPassword";
+import * as VerifyMatrixPassword from "../../../../../../src/utils/verifyMatrixPassword";
 import { ResetIdentityPanel } from "../../../../../../src/components/views/settings/encryption/ResetIdentityPanel";
 import { createTestClient, withClientContextRenderOptions } from "../../../../../test-utils";
 
@@ -38,6 +39,7 @@ describe("<ResetIdentityPanel />", () => {
             SdkConfig.put({ login_api: "https://example.test/login" });
             localStorage.setItem("mx_user_email", "alice@example.com");
             jest.spyOn(MatrixPassword, "getMatrixPassword").mockReturnValue("matrix-secret");
+            jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockResolvedValue(true);
         });
 
         it("should ask for the password before resetting", async () => {
@@ -76,6 +78,28 @@ describe("<ResetIdentityPanel />", () => {
             await user.click(screen.getByRole("button", { name: "Cancel" }));
             expect(onCancelClick).toHaveBeenCalled();
             expect(matrixClient.getCrypto()!.resetEncryption).not.toHaveBeenCalled();
+        });
+
+        it("should not reset anything if the homeserver rejects MATRIX_PASSWORD", async () => {
+            jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(true);
+            jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockResolvedValue(false);
+            const user = userEvent.setup();
+            const onReset = jest.fn();
+            render(
+                <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={jest.fn()} />,
+                withClientContextRenderOptions(matrixClient),
+            );
+
+            await user.click(screen.getByRole("button", { name: "Continue" }));
+            await user.type(await screen.findByLabelText("Password"), "convay-secret");
+            await user.click(screen.getByRole("button", { name: "Continue" }));
+
+            expect(await screen.findByRole("alert")).toHaveTextContent(
+                "We can't confirm your identity because this app isn't set up correctly.",
+            );
+            expect(VerifyMatrixPassword.verifyMatrixPassword).toHaveBeenCalledWith(matrixClient);
+            expect(matrixClient.getCrypto()!.resetEncryption).not.toHaveBeenCalled();
+            expect(onReset).not.toHaveBeenCalled();
         });
     });
 
@@ -151,6 +175,7 @@ describe("<ResetIdentityPanel />", () => {
                 error: 'One time key signed_curve25519:AAAAAAAAAA0 already exists. Old key: {"key":"old"}; new key: {}',
             },
             400,
+            "https://matrix.example.com/_matrix/client/v3/keys/upload",
         );
         jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(error);
         const logError = jest.spyOn(logger, "error");
@@ -162,6 +187,44 @@ describe("<ResetIdentityPanel />", () => {
         );
         expect(logError).toHaveBeenCalledWith("Failed to reset identity", error);
         expect(onReset).not.toHaveBeenCalled();
+    });
+
+    it("should show the generic error for another 400 from the key upload", async () => {
+        const user = userEvent.setup();
+        render(
+            <ResetIdentityPanel variant="compromised" onReset={jest.fn()} onCancelClick={jest.fn()} />,
+            withClientContextRenderOptions(matrixClient),
+        );
+
+        const error = new MatrixError(
+            { errcode: "M_UNKNOWN", error: "Invalid signature" },
+            400,
+            "https://matrix.example.com/_matrix/client/v3/keys/upload",
+        );
+        jest.spyOn(matrixClient.getCrypto()!, "resetEncryption").mockRejectedValue(error);
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe("Failed to reset identity. Please try again.");
+    });
+
+    it("should not report a failed reset if the callback for a successful reset fails", async () => {
+        const user = userEvent.setup();
+        const callbackError = new Error("callback failed");
+        const onReset = jest.fn().mockImplementation(() => {
+            throw callbackError;
+        });
+        const logError = jest.spyOn(logger, "error");
+        render(
+            <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={jest.fn()} />,
+            withClientContextRenderOptions(matrixClient),
+        );
+
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+
+        await waitFor(() => expect(onReset).toHaveBeenCalledTimes(1));
+        expect(logError).toHaveBeenCalledWith("Identity reset, but the callback for it failed", callbackError);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("should show an error when the new private keys are missing after the reset", async () => {

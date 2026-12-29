@@ -11,6 +11,7 @@ import { render, screen } from "jest-matrix-react";
 import userEvent from "@testing-library/user-event";
 import { type CryptoApi } from "matrix-js-sdk/src/crypto-api";
 import { type Mocked } from "jest-mock";
+import { logger } from "matrix-js-sdk/src/logger";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { sleep } from "matrix-js-sdk/src/utils";
 
@@ -39,6 +40,21 @@ describe("ResetIdentityDialog", () => {
         expect(onFinished).toHaveBeenCalled();
 
         expect(client.getCrypto()?.resetEncryption).toHaveBeenCalled();
+    });
+
+    it("should still close if the onReset callback fails", async () => {
+        mockClient();
+        const onFinished = jest.fn();
+        const onReset = jest.fn().mockImplementation(() => {
+            throw new Error("callback failed");
+        });
+        jest.spyOn(logger, "error").mockImplementation(() => {});
+        const dialog = render(<ResetIdentityDialog onFinished={onFinished} onReset={onReset} variant="compromised" />);
+
+        await act(async () => dialog.getByRole("button", { name: "Continue" }).click());
+
+        expect(onReset).toHaveBeenCalledTimes(1);
+        expect(onFinished).toHaveBeenCalledTimes(1);
     });
 
     it("should call onFinished when we click Cancel", async () => {

@@ -107,16 +107,21 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
             onFailed(e);
             return;
         }
-        // Outside the `try`, so that an error in the callback isn't reported as a failed reset.
-        onReset();
+        // Outside the `try`, so that an error in the callback isn't reported as a failed reset. The reset is done, so
+        // just log such an error rather than leave it unhandled, with the screen stuck on the spinner.
+        try {
+            onReset();
+        } catch (e) {
+            logger.error("Identity reset, but the callback for it failed", e);
+        }
     };
 
     const onContinueClick = async (): Promise<void> => {
         setError(null);
         if (SdkConfig.get("login_api")) {
-            // Ask for the password before anything is reset: see `resetIdentity` for why. Only `login_api` checks it at
-            // this point. The homeserver checks its own password when the new keys are uploaded, by which time the old
-            // key backup and secret storage are already deleted, so a failure there cannot be undone.
+            // Ask for the password before anything is reset: see `resetIdentity` for why. The password stage checks the
+            // Convay password with `login_api`, and then `MATRIX_PASSWORD` with the homeserver, so a wrong password is
+            // found before the old key backup and secret storage are deleted.
             setStep("password");
         } else {
             await startReset();
@@ -202,10 +207,16 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
  * Whether the reset failed because the homeserver holds different one-time keys for this device than we do.
  *
  * This happens if the local crypto store was recreated but the device ID stayed the same. Trying again doesn't help: the
- * user needs a new device ID, which they get by logging in again. Synapse has no specific error code for this.
+ * user needs a new device ID, which they get by logging in again.
+ *
+ * Synapse has no specific error code for this: it answers `/keys/upload` with a 400 and `M_UNKNOWN`. The message check
+ * accepts any wording that says a one-time key already exists, and if the wording changes completely, the user sees the
+ * generic failure message instead.
  */
 function isDeviceOutOfSync(error: unknown): boolean {
-    return error instanceof MatrixError && /one time key .* already exists/i.test(error.message);
+    if (!(error instanceof MatrixError) || error.httpStatus !== 400) return false;
+    if (error.url && !error.url.includes("/keys/upload")) return false;
+    return /one[\s_-]?time[\s_-]?key\b.*\bexists\b/i.test(error.data?.error ?? "");
 }
 
 /** The title that {@link ResetIdentityBody} shows for the given variant. */

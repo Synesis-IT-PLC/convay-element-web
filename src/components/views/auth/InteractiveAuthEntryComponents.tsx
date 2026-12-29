@@ -29,12 +29,13 @@ import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
 import SdkConfig from "../../../SdkConfig";
 import {
     authenticateViaLoginApi,
+    isGuessedEmail,
     matrixLocalpartFromUserId,
     matrixUsernameFromEmail,
     possibleEmailsFromMatrixUserId,
 } from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
-import { maskUsername } from "../../../utils/maskForLog";
+import { verifyMatrixPassword } from "../../../utils/verifyMatrixPassword";
 
 /* This file contains a collection of components which are used by the
  * InteractiveAuth to prompt the user to enter the information needed
@@ -136,18 +137,27 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
 
             this.setState({ validating: true, customError: undefined });
             const isValid = await authenticateViaLoginApi(email, this.state.password);
-            this.setState({ validating: false });
 
             if (!isValid) {
+                this.setState({ validating: false });
                 console.warn("[uia] custom login api rejected → stop");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
 
-            // Convay password is not the Synapse password. Complete Matrix UIA with MATRIX_PASSWORD.
-            const staticPassword = getMatrixPassword();
-            if (!staticPassword) {
-                logger.error("Cannot authenticate with the homeserver: MATRIX_PASSWORD was not set at build time");
+            // The Convay password is right. Now check MATRIX_PASSWORD with the homeserver, before the caller does
+            // anything that can't be undone, such as an identity reset.
+            let matrixPasswordAccepted: boolean;
+            try {
+                matrixPasswordAccepted = await verifyMatrixPassword(this.props.matrixClient);
+            } catch (error) {
+                logger.error("Failed to check MATRIX_PASSWORD with the homeserver", error);
+                this.setState({ validating: false, customError: _t("auth|uia|matrix_password_check_failed") });
+                return;
+            }
+            this.setState({ validating: false });
+
+            if (!matrixPasswordAccepted) {
                 this.setState({ customError: _t("auth|uia|matrix_password_missing") });
                 return;
             }
@@ -159,15 +169,14 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 return;
             }
 
-            console.log("[uia] Matrix password verification stage | username:", maskUsername(localpart));
-
+            // Convay password is not the Synapse password. Complete Matrix UIA with MATRIX_PASSWORD.
             this.props.submitAuthDict({
                 type: AuthType.Password,
                 identifier: {
                     type: "m.id.user",
                     user: localpart,
                 },
-                password: staticPassword,
+                password: getMatrixPassword(),
             });
             return;
         }
@@ -186,10 +195,9 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
         const userId = this.props.matrixClient.getSafeUserId();
         const possibleEmails = possibleEmailsFromMatrixUserId(userId);
 
-        // If the username could have come from several emails, the stored one may be a wrong guess saved by an earlier
-        // version, so look for a better one first.
+        // A stored email that was only guessed from the username may be wrong, so look for a better one first.
         const stored = localStorage.getItem("mx_user_email");
-        if (stored && possibleEmails.length <= 1) {
+        if (stored && !isGuessedEmail(stored, userId)) {
             return stored;
         }
 
@@ -203,8 +211,9 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
 
         const localpart = matrixLocalpartFromUserId(userId);
         const matching = registered.find((email) => matrixUsernameFromEmail(email) === localpart);
-        // As a last resort, split the username at the last "at", since domains rarely contain it.
-        return matching ?? stored ?? registered[0] ?? possibleEmails.at(-1);
+        // Then split the username at the last "at", since domains rarely contain it. A registered email that doesn't
+        // match the username is the last choice: `login_api` knows the user by the email the username was made from.
+        return matching ?? stored ?? possibleEmails.at(-1) ?? registered[0];
     }
 
     private onPasswordFieldChange = (ev: ChangeEvent<HTMLInputElement>): void => {

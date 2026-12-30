@@ -9,8 +9,8 @@ import React from "react";
 import { logger } from "matrix-js-sdk/src/logger";
 import { type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
 import { sleep } from "matrix-js-sdk/src/utils";
-import { render, screen, waitFor } from "jest-matrix-react";
-import userEvent from "@testing-library/user-event";
+import { act, render, screen, waitFor } from "jest-matrix-react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 
 import SdkConfig from "../../../../../../src/SdkConfig";
 import * as LoginApi from "../../../../../../src/utils/authenticateViaLoginApi";
@@ -101,6 +101,111 @@ describe("<ResetIdentityPanel />", () => {
             expect(matrixClient.getCrypto()!.resetEncryption).not.toHaveBeenCalled();
             expect(onReset).not.toHaveBeenCalled();
         });
+
+        it("should still reset when effects run twice in strict mode", async () => {
+            jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(true);
+            const onReset = jest.fn();
+            render(
+                <React.StrictMode>
+                    <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={jest.fn()} />
+                </React.StrictMode>,
+                withClientContextRenderOptions(matrixClient),
+            );
+
+            await submitPassword(userEvent.setup());
+
+            await waitFor(() => expect(onReset).toHaveBeenCalledTimes(1));
+            expect(matrixClient.getCrypto()!.resetEncryption).toHaveBeenCalledTimes(1);
+        });
+
+        describe("and the user leaves while the password is being checked", () => {
+            it("should not reset or contact the homeserver if cancelled during the login_api check", async () => {
+                const loginApiCheck = Promise.withResolvers<boolean>();
+                jest.spyOn(LoginApi, "authenticateViaLoginApi").mockReturnValue(loginApiCheck.promise);
+                const user = userEvent.setup();
+                const onReset = jest.fn();
+                const { unmount } = render(
+                    <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={() => unmount()} />,
+                    withClientContextRenderOptions(matrixClient),
+                );
+
+                await submitPassword(user);
+                await waitFor(() => expect(LoginApi.authenticateViaLoginApi).toHaveBeenCalled());
+                await user.click(screen.getByRole("button", { name: "Cancel" }));
+                await finishCheck(loginApiCheck);
+
+                expect(VerifyMatrixPassword.verifyMatrixPassword).not.toHaveBeenCalled();
+                expectNoReset(onReset);
+            });
+
+            it("should not reset if cancelled during the homeserver check", async () => {
+                const { user, homeserverCheck, onReset, unmount } = await startHomeserverCheck(() => unmount());
+
+                await user.click(screen.getByRole("button", { name: "Cancel" }));
+                await finishCheck(homeserverCheck);
+
+                expectNoReset(onReset);
+            });
+
+            it("should not reset if cancelled but the panel stays on screen", async () => {
+                const { user, homeserverCheck, onReset } = await startHomeserverCheck(jest.fn());
+
+                await user.click(screen.getByRole("button", { name: "Cancel" }));
+                await finishCheck(homeserverCheck);
+
+                expectNoReset(onReset);
+            });
+
+            it("should not reset if the panel is closed without clicking Cancel", async () => {
+                const { homeserverCheck, onReset, unmount } = await startHomeserverCheck(jest.fn());
+
+                unmount();
+                await finishCheck(homeserverCheck);
+
+                expectNoReset(onReset);
+            });
+
+            /** Renders the panel and submits the password, leaving the homeserver's check of it unfinished. */
+            async function startHomeserverCheck(onCancelClick: () => void): Promise<{
+                user: UserEvent;
+                homeserverCheck: PromiseWithResolvers<boolean>;
+                onReset: jest.Mock;
+                unmount: () => void;
+            }> {
+                const homeserverCheck = Promise.withResolvers<boolean>();
+                jest.spyOn(LoginApi, "authenticateViaLoginApi").mockResolvedValue(true);
+                jest.spyOn(VerifyMatrixPassword, "verifyMatrixPassword").mockReturnValue(homeserverCheck.promise);
+                const user = userEvent.setup();
+                const onReset = jest.fn();
+                const { unmount } = render(
+                    <ResetIdentityPanel variant="compromised" onReset={onReset} onCancelClick={onCancelClick} />,
+                    withClientContextRenderOptions(matrixClient),
+                );
+
+                await submitPassword(user);
+                await waitFor(() => expect(VerifyMatrixPassword.verifyMatrixPassword).toHaveBeenCalled());
+                return { user, homeserverCheck, onReset, unmount };
+            }
+
+            /** Lets the check succeed, and gives a reset that shouldn't happen the time to start. */
+            async function finishCheck(check: PromiseWithResolvers<boolean>): Promise<void> {
+                await act(async () => {
+                    check.resolve(true);
+                    await sleep(50);
+                });
+            }
+
+            function expectNoReset(onReset: jest.Mock): void {
+                expect(matrixClient.getCrypto()!.resetEncryption).not.toHaveBeenCalled();
+                expect(onReset).not.toHaveBeenCalled();
+            }
+        });
+
+        async function submitPassword(user: UserEvent): Promise<void> {
+            await user.click(screen.getByRole("button", { name: "Continue" }));
+            await user.type(await screen.findByLabelText("Password"), "convay-secret");
+            await user.click(screen.getByRole("button", { name: "Continue" }));
+        }
     });
 
     function mockPrivateKeysCachedLocally(cached: boolean): void {

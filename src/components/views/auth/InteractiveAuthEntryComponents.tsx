@@ -110,6 +110,9 @@ interface IPasswordAuthEntryState {
 export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswordAuthEntryState> {
     public static LOGIN_TYPE = AuthType.Password;
 
+    /** Set once the user has left, so that a password check still in progress doesn't go on to submit the auth. */
+    private unmounted = false;
+
     public constructor(props: IAuthEntryProps) {
         super(props);
 
@@ -119,7 +122,12 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
     }
 
     public componentDidMount(): void {
+        this.unmounted = false;
         this.props.onPhaseChange(DEFAULT_PHASE);
+    }
+
+    public componentWillUnmount(): void {
+        this.unmounted = true;
     }
 
     private onSubmit = async (e: FormEvent): Promise<void> => {
@@ -129,6 +137,7 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
         const loginApi = SdkConfig.get("login_api");
         if (loginApi) {
             const email = await this.getUserEmail();
+            if (this.unmounted) return;
             if (!email) {
                 logger.warn("Cannot check the password with login_api: the user's email is unknown");
                 this.setState({ customError: _t("auth|incorrect_password") });
@@ -137,6 +146,7 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
 
             this.setState({ validating: true, customError: undefined });
             const isValid = await authenticateViaLoginApi(email, this.state.password);
+            if (this.unmounted) return;
 
             if (!isValid) {
                 this.setState({ validating: false });
@@ -152,9 +162,11 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 matrixPasswordAccepted = await verifyMatrixPassword(this.props.matrixClient);
             } catch (error) {
                 logger.error("Failed to check MATRIX_PASSWORD with the homeserver", error);
+                if (this.unmounted) return;
                 this.setState({ validating: false, customError: _t("auth|uia|matrix_password_check_failed") });
                 return;
             }
+            if (this.unmounted) return;
             this.setState({ validating: false });
 
             if (!matrixPasswordAccepted) {

@@ -9,7 +9,7 @@ import { Button, InlineSpinner, VisualList, VisualListItem } from "@vector-im/co
 import CheckIcon from "@vector-im/compound-design-tokens/assets/web/icons/check";
 import InfoIcon from "@vector-im/compound-design-tokens/assets/web/icons/info";
 import ErrorIcon from "@vector-im/compound-design-tokens/assets/web/icons/error-solid";
-import React, { type JSX, useState } from "react";
+import React, { type JSX, useEffect, useRef, useState } from "react";
 import { AuthType, type AuthDict, type IAuthData } from "matrix-js-sdk/src/interactive-auth";
 import { logger } from "matrix-js-sdk/src/logger";
 import { MatrixError } from "matrix-js-sdk/src/matrix";
@@ -88,6 +88,17 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     // clicked again, and warn the user not to close the window.
     const inProgress = step === "in_progress";
 
+    // Whether the user left before the reset started, with the cancel button or by closing the screen in another way.
+    // The password check carries on in the background, so this stops it from starting the reset when it finishes.
+    const cancelledRef = useRef(false);
+    useEffect(() => {
+        // Strict mode runs the cleanup once straight after mounting, so this has to be set back.
+        cancelledRef.current = false;
+        return () => {
+            cancelledRef.current = true;
+        };
+    }, []);
+
     const onFailed = (e: unknown): void => {
         // The details are only for the console: they can be long, and mean nothing to the user.
         logger.error("Failed to reset identity", e);
@@ -117,6 +128,7 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     };
 
     const onContinueClick = async (): Promise<void> => {
+        cancelledRef.current = false;
         setError(null);
         if (SdkConfig.get("login_api")) {
             // Ask for the password before anything is reset: see `resetIdentity` for why. The password stage checks the
@@ -129,11 +141,17 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
     };
 
     const onPasswordAuthFinished: InteractiveAuthCallback<AuthDict | null> = async (success, result): Promise<void> => {
+        if (cancelledRef.current) return;
         if (success) {
             await startReset(result as AuthDict);
         } else {
             onFailed(result);
         }
+    };
+
+    const onPasswordCancelClick = (): void => {
+        cancelledRef.current = true;
+        onCancelClick();
     };
 
     if (step === "password") {
@@ -148,7 +166,7 @@ export function ResetIdentityBody({ onCancelClick, onReset, variant }: ResetIden
                     onAuthFinished={onPasswordAuthFinished}
                 />
                 <EncryptionCardButtons>
-                    <Button kind="tertiary" onClick={onCancelClick}>
+                    <Button kind="tertiary" onClick={onPasswordCancelClick}>
                         {_t("action|cancel")}
                     </Button>
                 </EncryptionCardButtons>

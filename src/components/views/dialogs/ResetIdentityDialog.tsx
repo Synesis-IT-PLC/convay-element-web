@@ -9,7 +9,12 @@ import React, { type JSX } from "react";
 
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import MatrixClientContext from "../../../contexts/MatrixClientContext";
-import { ResetIdentityBody, type ResetIdentityBodyVariant } from "../settings/encryption/ResetIdentityBody";
+import {
+    ResetIdentityBody,
+    type ResetIdentityBodyVariant,
+    titleForVariant,
+} from "../settings/encryption/ResetIdentityBody";
+import BaseDialog from "./BaseDialog";
 
 interface ResetIdentityDialogProps {
     /**
@@ -36,14 +41,23 @@ interface ResetIdentityDialogProps {
 export function ResetIdentityDialog({ onFinished, onReset, variant }: ResetIdentityDialogProps): JSX.Element {
     const matrixClient = MatrixClientPeg.safeGet();
 
-    const onResetWrapper: () => void = () => {
-        onReset();
-        // Close the dialog
-        onFinished();
+    const onResetWrapper = (): void => {
+        try {
+            onReset();
+        } finally {
+            // Close the dialog even if the callback fails, so the user isn't left on the spinner
+            onFinished();
+        }
     };
+
+    // We wrap the content in `BaseDialog` so that we get a `FocusLock` container; otherwise, if the settings dialog is
+    // open, then the `FocusLock` in *that* stops the user typing in the password field. The body shows its own title, so
+    // we only give `BaseDialog` a label for screen readers.
     return (
-        <MatrixClientContext.Provider value={matrixClient}>
-            <ResetIdentityBody onReset={onResetWrapper} onCancelClick={onFinished} variant={variant} />
-        </MatrixClientContext.Provider>
+        <BaseDialog fixedWidth={false} hasCancel={false} aria-label={titleForVariant(variant)}>
+            <MatrixClientContext.Provider value={matrixClient}>
+                <ResetIdentityBody onReset={onResetWrapper} onCancelClick={onFinished} variant={variant} />
+            </MatrixClientContext.Provider>
+        </BaseDialog>
     );
 }

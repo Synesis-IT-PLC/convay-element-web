@@ -17,12 +17,12 @@ import {
     type Unsubscribe,
     type DataSnapshot,
 } from "firebase/database";
-import { logger } from "matrix-js-sdk/src/logger";
 
 import defaultDispatcher from "../dispatcher/dispatcher";
 import { Action } from "../dispatcher/actions";
 import { type ActionPayload } from "../dispatcher/payloads";
 import { isLoggingOut, logout } from "../Lifecycle";
+import { maskEmail } from "./maskForLog";
 
 const LOG_PREFIX = "[FirebaseRemoteLogout]";
 
@@ -43,6 +43,11 @@ let handlingRemoteLogout = false;
 function sanitizeEmail(email: string): string {
     // Firebase RTDB keys cannot contain . # $ [ ] /
     return email.trim().toLowerCase().replace(/[.#$[\]/]/g, "_");
+}
+
+/** Firebase error messages can contain the database path, which includes the user's email, so only log the code. */
+function errorCode(error: unknown): string {
+    return (error as { code?: string } | null)?.code ?? "unknown";
 }
 
 function readFirebaseConfig(): Record<string, string> | null {
@@ -99,10 +104,9 @@ async function ensureFirebase(): Promise<boolean> {
     if (authEmail && authPassword && auth) {
         try {
             await signInWithEmailAndPassword(auth, authEmail, authPassword);
-            console.log(LOG_PREFIX, "Signed in to Firebase Auth as", authEmail);
+            console.log(LOG_PREFIX, "Signed in to Firebase Auth as", maskEmail(authEmail));
         } catch (err) {
-            console.warn(LOG_PREFIX, "Firebase Auth sign-in failed (continuing anyway)", err);
-            logger.warn("Firebase Auth sign-in failed", err);
+            console.warn(LOG_PREFIX, "Firebase Auth sign-in failed (continuing anyway)", errorCode(err));
         }
     }
 
@@ -114,7 +118,7 @@ function stopListening(): void {
     if (unsubscribeSnapshot) {
         unsubscribeSnapshot();
         unsubscribeSnapshot = null;
-        console.log(LOG_PREFIX, "Unsubscribed from logout events for", startedForEmail);
+        console.log(LOG_PREFIX, "Unsubscribed from logout events for", maskEmail(startedForEmail));
     }
     startedForEmail = null;
 }
@@ -139,40 +143,39 @@ function logIgnoredLogoutEvent(data: LogoutEventPayload | null): void {
     }
 
     if (data.loggedOut !== true) {
-        console.log(LOG_PREFIX, "Ignoring snapshot — loggedOut is not true", data);
+        console.log(LOG_PREFIX, "Ignoring snapshot — loggedOut is not true");
         return;
     }
 
     const ts = data.timestamp;
     if (typeof ts === "number" && Date.now() - ts > 30_000) {
-        console.log(LOG_PREFIX, "Ignoring stale logout event (age ms:", Date.now() - ts + ")", data);
+        console.log(LOG_PREFIX, "Ignoring stale logout event (age ms:", Date.now() - ts + ")");
     }
 }
 
-async function onLogoutDetected(email: string, path: string, logoutRef: DatabaseReference): Promise<void> {
+async function onLogoutDetected(email: string, logoutRef: DatabaseReference): Promise<void> {
     if (handlingRemoteLogout || isLoggingOut()) {
-        console.log(LOG_PREFIX, "Logout already in progress — ignoring duplicate event for", email);
+        console.log(LOG_PREFIX, "Logout already in progress — ignoring duplicate event for", maskEmail(email));
         return;
     }
 
     handlingRemoteLogout = true;
-    console.log(LOG_PREFIX, "Valid logout event detected for", email, "at", path);
+    console.log(LOG_PREFIX, "Valid logout event detected for", maskEmail(email));
 
     console.log(LOG_PREFIX, "Step 1/3: calling logout() — clearing session and redirecting to login");
     logout();
 
-    console.log(LOG_PREFIX, "Step 2/3: removing Firebase node at", path);
+    console.log(LOG_PREFIX, "Step 2/3: removing logout event for", maskEmail(email));
     try {
         await remove(logoutRef);
-        console.log(LOG_PREFIX, "Step 2/3: removed logout event at", path);
+        console.log(LOG_PREFIX, "Step 2/3: removed logout event for", maskEmail(email));
     } catch (err) {
-        console.warn(LOG_PREFIX, "Step 2/3: failed to remove logout event at", path, err);
-        logger.warn("Failed to remove Firebase logout event", err);
+        console.warn(LOG_PREFIX, "Step 2/3: failed to remove logout event for", maskEmail(email), errorCode(err));
     }
 
     console.log(LOG_PREFIX, "Step 3/3: unsubscribing listener");
     stopListening();
-    console.log(LOG_PREFIX, "Remote logout flow complete for", email);
+    console.log(LOG_PREFIX, "Remote logout flow complete for", maskEmail(email));
 }
 
 async function startListening(): Promise<void> {
@@ -183,7 +186,7 @@ async function startListening(): Promise<void> {
     }
 
     if (startedForEmail === email && unsubscribeSnapshot) {
-        console.log(LOG_PREFIX, "Already listening for", email);
+        console.log(LOG_PREFIX, "Already listening for", maskEmail(email));
         return;
     }
 
@@ -192,7 +195,7 @@ async function startListening(): Promise<void> {
 
     const ready = await ensureFirebase();
     if (!ready || !database) {
-        console.warn(LOG_PREFIX, "Firebase not ready — cannot subscribe for", email);
+        console.warn(LOG_PREFIX, "Firebase not ready — cannot subscribe for", maskEmail(email));
         return;
     }
 
@@ -200,24 +203,24 @@ async function startListening(): Promise<void> {
     const path = `logout_events/${sanitized}`;
     const logoutRef = ref(database, path);
 
-    console.log(LOG_PREFIX, "Subscribing to", path, "(email:", email + ")");
+    console.log(LOG_PREFIX, "Subscribing to logout events for", maskEmail(email));
 
     startedForEmail = email;
     unsubscribeSnapshot = onValue(
         logoutRef,
         (snapshot: DataSnapshot) => {
             const data = snapshot.val() as LogoutEventPayload | null;
-            console.log(LOG_PREFIX, "Snapshot received at", path, "→", data);
+            console.log(LOG_PREFIX, "Snapshot received for", maskEmail(email), "| loggedOut:", data?.loggedOut);
 
             if (!isValidLogoutEvent(data)) {
                 logIgnoredLogoutEvent(data);
                 return;
             }
 
-            void onLogoutDetected(email, path, logoutRef);
+            void onLogoutDetected(email, logoutRef);
         },
         (error: Error) => {
-            console.error(LOG_PREFIX, "Listener error on", path, error);
+            console.error(LOG_PREFIX, "Listener error for", maskEmail(email), errorCode(error));
         },
     );
 }

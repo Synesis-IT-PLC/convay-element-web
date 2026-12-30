@@ -25,7 +25,8 @@ export default function PasswordVisibilityToggle({ visible, onToggle }: Props): 
         <IconButton
             type="button"
             size="24px"
-            className="mx_PasswordVisibilityToggle"
+            // mx_Dialog_nonDialogButton stops dialogs from styling this as one of their action buttons
+            className="mx_PasswordVisibilityToggle mx_Dialog_nonDialogButton"
             aria-label={visible ? _t("action|hide") : _t("action|show")}
             aria-pressed={visible}
             onClick={onToggle}

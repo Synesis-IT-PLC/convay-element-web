@@ -229,7 +229,7 @@ describe("Lifecycle", () => {
 
                 it("should ignore guest accounts when ignoreGuest is true", async () => {
                     expect(await restoreSessionFromStorage({ ignoreGuest: true })).toEqual(false);
-                    expect(logger.log).toHaveBeenCalledWith(`Ignoring stored guest account: ${userId}`);
+                    expect(logger.log).toHaveBeenCalledWith("Ignoring stored guest account: @alic***:domain");
                 });
 
                 it("should restore guest accounts when ignoreGuest is false", async () => {

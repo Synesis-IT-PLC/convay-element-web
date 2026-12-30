@@ -81,6 +81,7 @@ import {
 } from "./utils/tokens/tokens";
 import { TokenRefresher } from "./utils/oidc/TokenRefresher";
 import { checkBrowserSupport } from "./SupportedBrowser";
+import { maskEmail, maskUsername } from "./utils/maskForLog";
 import baseConfig from "../config.json";
 import {fetchAndApplyOrgBranding, getOrganizationIdFromJwtPayload,
     refreshOrgBranding,
@@ -252,7 +253,7 @@ async function performFullJwtLogin(
 
         if (email) {
             localStorage.setItem("mx_user_email", email);
-            console.log("[uia] persisted user email for login_api:", email);
+            console.log("[uia] persisted user email for login_api:", maskEmail(email));
         }
 
         const organizationId = getOrganizationIdFromJwtPayload(payload as unknown as Record<string, unknown>);
@@ -409,7 +410,7 @@ export async function loadSession(opts: ILoadSessionOpts = {}): Promise<boolean>
 
                         if (storedUserId === expectedUserId && homeserversMatch) {
                             logger.log(
-                                `JWT session matches stored session (${expectedUserId} @ ${homeserverUrl}), restoring`,
+                                `JWT session matches stored session (${maskUsername(expectedUserId)} @ ${homeserverUrl}), restoring`,
                             );
                             const restored = await restoreSessionFromStorage({
                                 ignoreGuest: Boolean(opts.ignoreGuest),
@@ -424,7 +425,7 @@ export async function loadSession(opts: ILoadSessionOpts = {}): Promise<boolean>
                             }
                         } else {
                             logger.log(
-                                `JWT session mismatch (user: ${expectedUserId} vs ${storedUserId}, ` +
+                                `JWT session mismatch (user: ${maskUsername(expectedUserId)} vs ${maskUsername(storedUserId)}, ` +
                                     `hs: ${homeserverUrl} vs ${storedHsUrl}), performing full JWT login`,
                             );
                         }
@@ -684,13 +685,13 @@ async function loadOrCreatePickleKey(credentials: IMatrixClientCreds): Promise<s
                 ? ((await PlatformPeg.get()?.createPickleKey(userId, deviceId)) ?? undefined)
                 : undefined;
         if (pickleKey) {
-            logger.log(`Created pickle key for ${credentials.userId}|${credentials.deviceId}`);
+            logger.log(`Created pickle key for ${maskUsername(credentials.userId)}|${credentials.deviceId}`);
         } else {
             logger.log("Pickle key not created");
         }
     } else {
         logger.log(
-            `Pickle key already exists for ${credentials.userId}|${credentials.deviceId} do not create a new one`,
+            `Pickle key already exists for ${maskUsername(credentials.userId)}|${credentials.deviceId} do not create a new one`,
         );
     }
 
@@ -748,7 +749,7 @@ function registerAsGuest(hsUrl: string, isUrl?: string, defaultDeviceDisplayName
         })
         .then(
             (creds) => {
-                logger.log(`Registered as guest: ${creds.user_id}`);
+                logger.log(`Registered as guest: ${maskUsername(creds.user_id)}`);
                 return doSetLoggedIn(
                     {
                         userId: creds.user_id,
@@ -883,15 +884,15 @@ export async function restoreSessionFromStorage(opts?: { ignoreGuest?: boolean }
 
     if (accessToken && userId && hsUrl) {
         if (ignoreGuest && isGuest) {
-            logger.log("Ignoring stored guest account: " + userId);
+            logger.log("Ignoring stored guest account: " + maskUsername(userId));
             return false;
         }
 
         const pickleKey = (await PlatformPeg.get()?.getPickleKey(userId, deviceId ?? "")) ?? undefined;
         if (pickleKey) {
-            logger.log(`Got pickle key for ${userId}|${deviceId}`);
+            logger.log(`Got pickle key for ${maskUsername(userId)}|${deviceId}`);
         } else {
-            logger.log(`No pickle key available for ${userId}|${deviceId}`);
+            logger.log(`No pickle key available for ${maskUsername(userId)}|${deviceId}`);
         }
         const decryptedAccessToken = await tryDecryptToken(pickleKey, accessToken, ACCESS_TOKEN_IV);
         const decryptedRefreshToken =
@@ -902,7 +903,7 @@ export async function restoreSessionFromStorage(opts?: { ignoreGuest?: boolean }
         const freshLogin = sessionStorage.getItem("mx_fresh_login") === "true";
         sessionStorage.removeItem("mx_fresh_login");
 
-        logger.log(`Restoring session for ${userId}`);
+        logger.log(`Restoring session for ${maskUsername(userId)}`);
         await doSetLoggedIn(
             {
                 userId: userId,
@@ -1066,7 +1067,7 @@ async function doSetLoggedIn(
 
     logger.log(
         "setLoggedIn: mxid: " +
-            credentials.userId +
+            maskUsername(credentials.userId) +
             " deviceId: " +
             credentials.deviceId +
             " guest: " +
@@ -1200,7 +1201,7 @@ async function persistCredentials(credentials: IMatrixClientCreds): Promise<void
 
     ModuleRunner.instance.extensions.cryptoSetup?.persistCredentials(credentials);
 
-    logger.log(`Session persisted for ${credentials.userId}`);
+    logger.log(`Session persisted for ${maskUsername(credentials.userId)}`);
 }
 
 let _isLoggingOut = false;

@@ -10,6 +10,7 @@ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import SdkConfig from "../SdkConfig";
 import { decodeJwtPayload, fetchAndApplyOrgBranding, getOrganizationIdFromJwtPayload } from "./applyOrgBranding";
+import { maskEmail, maskUrl } from "./maskForLog";
 
 type LoginApiResponse = {
     accessToken?: string;
@@ -33,7 +34,7 @@ let pendingSession: PendingLoginApiSession | null = null;
  */
 export async function loginViaLoginApi(email: string, password: string): Promise<LoginApiResult> {
     const loginApi = SdkConfig.get("login_api");
-    console.log("[login_api] endpoint:", loginApi, "| email:", email);
+    console.log("[login_api] endpoint:", maskUrl(loginApi), "| email:", maskEmail(email));
     if (!loginApi) {
         return { ok: true };
     }
@@ -56,7 +57,6 @@ export async function loginViaLoginApi(email: string, password: string): Promise
         console.log("[login_api] accessToken present:", Boolean(data.accessToken));
         return { ok: Boolean(data.accessToken), accessToken: data.accessToken };
     } catch (error) {
-        console.error("[login_api] request error:", error);
         logger.error("Custom login_api authentication failed", error);
         return { ok: false };
     }
@@ -83,22 +83,49 @@ export function clearPendingLoginApiSession(): void {
     pendingSession = null;
 }
 
-/** e.g. moon.map9390@eagereverest.com -> moon.map9390ateagereverest.com */
+/** e.g. `alice@example.com` -> `aliceatexample.com` */
 export function matrixUsernameFromEmail(email: string): string {
     return email.trim().toLowerCase().replace("@", "at");
 }
 
-/**
- * Matrix usernames are created from the email with "@" replaced by "at",
- * e.g. @moon.map9390ateagereverest.com:server -> moon.map9390@eagereverest.com.
- * The last "at" is used since the domain part rarely contains it.
- */
-export function emailFromMatrixUserId(userId: string | null | undefined): string | undefined {
+/**homeservver username convention e.g. `@aliceatexample.com:server` -> `aliceatexample.com` */
+export function matrixLocalpartFromUserId(userId: string | null | undefined): string | undefined {
     if (!userId) return undefined;
     const localpart = userId.replace(/^@/, "").split(":")[0];
-    const index = localpart.lastIndexOf("at");
-    if (index <= 0 || index + 2 >= localpart.length) return undefined;
-    return `${localpart.slice(0, index)}@${localpart.slice(index + 2)}`;
+    return localpart || undefined;
+}
+
+/**
+ * Lists every email that {@link matrixUsernameFromEmail} could have turned into this user's Matrix username.
+ *
+ * The original email cannot always be recovered, because it may itself contain "at": `useratexample.com` can only be
+ * `user@example.com`, but `userateducation.gov.bd` can be `user@education.gov.bd` or `userateduc@ion.gov.bd`. Only
+ * treat the result as the user's email if there is exactly one.
+ */
+export function possibleEmailsFromMatrixUserId(userId: string | null | undefined): string[] {
+    const localpart = matrixLocalpartFromUserId(userId) ?? "";
+    return [...localpart.matchAll(/at/g)]
+        .map(({ index }) => ({ name: localpart.slice(0, index), domain: localpart.slice(index + 2) }))
+        .filter(({ name, domain }) => name && /^[^.].*\.[^.]+$/.test(domain))
+        .map(({ name, domain }) => `${name}@${domain}`);
+}
+
+/**
+ * The most likely email for this user: the username split at its last "at", since domains rarely contain "at".
+ *
+ * This is right for names containing "at", such as `fatemaatexample.com` -> `fatema@example.com`, but wrong when the
+ * domain contains "at", such as `userateducation.gov.bd` -> `userateduc@ion.gov.bd`.
+ */
+export function emailFromMatrixUserId(userId: string | null | undefined): string | undefined {
+    return possibleEmailsFromMatrixUserId(userId).at(-1);
+}
+
+/**
+ * Whether this email may have been worked out from the username rather than entered by the user or confirmed by
+ * `login_api`. A guessed email can be wrong when the username contains more than one "at".
+ */
+export function isGuessedEmail(email: string, userId: string | null | undefined): boolean {
+    return possibleEmailsFromMatrixUserId(userId).length > 1 && email === emailFromMatrixUserId(userId);
 }
 
 /**
@@ -111,14 +138,18 @@ export function applyPendingLoginApiSession(client: MatrixClient): void {
     pendingSession = null;
 
     if (!session) {
+        // The user logged in with their username, so this email is a guess. Remote logout needs it, and the password
+        // check knows not to trust a guessed email, see `isGuessedEmail`.
         const email = emailFromMatrixUserId(client.getUserId());
-        console.log("[login_api] user email derived from username:", email);
-        if (email) localStorage.setItem("mx_user_email", email);
+        if (email) {
+            localStorage.setItem("mx_user_email", email);
+            console.log("[login_api] persisted user email derived from username:", maskEmail(email));
+        }
         return;
     }
 
     localStorage.setItem("mx_user_email", session.email);
-    console.log("[login_api] persisted user email:", session.email);
+    console.log("[login_api] persisted user email:", maskEmail(session.email));
 
     if (!session.accessToken) return;
 

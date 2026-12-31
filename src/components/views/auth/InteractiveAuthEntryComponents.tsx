@@ -22,12 +22,20 @@ import AccessibleButton, { type AccessibleButtonKind, type ButtonEvent } from ".
 import Field from "../elements/Field";
 import Spinner from "../elements/Spinner";
 import CaptchaForm from "./CaptchaForm";
+import PasswordVisibilityToggle from "./PasswordVisibilityToggle";
 import { pickBestPolicyLanguage } from "../../../Terms.ts";
 import { EncryptionCardButtons } from "../settings/encryption/EncryptionCardButtons.tsx";
 import { EncryptionCard } from "../settings/encryption/EncryptionCard.tsx";
 import SdkConfig from "../../../SdkConfig";
-import { authenticateViaLoginApi } from "../../../utils/authenticateViaLoginApi";
+import {
+    authenticateViaLoginApi,
+    isGuessedEmail,
+    matrixLocalpartFromUserId,
+    matrixUsernameFromEmail,
+    possibleEmailsFromMatrixUserId,
+} from "../../../utils/authenticateViaLoginApi";
 import { getMatrixPassword } from "../../../utils/matrixPassword";
+import { verifyMatrixPassword } from "../../../utils/verifyMatrixPassword";
 
 /* This file contains a collection of components which are used by the
  * InteractiveAuth to prompt the user to enter the information needed
@@ -94,12 +102,16 @@ interface IAuthEntryProps {
 
 interface IPasswordAuthEntryState {
     password: string;
+    passwordVisible?: boolean;
     validating?: boolean;
     customError?: string;
 }
 
 export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswordAuthEntryState> {
     public static LOGIN_TYPE = AuthType.Password;
+
+    /** Set once the user has left, so that a password check still in progress doesn't go on to submit the auth. */
+    private unmounted = false;
 
     public constructor(props: IAuthEntryProps) {
         super(props);
@@ -110,7 +122,12 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
     }
 
     public componentDidMount(): void {
+        this.unmounted = false;
         this.props.onPhaseChange(DEFAULT_PHASE);
+    }
+
+    public componentWillUnmount(): void {
+        this.unmounted = true;
     }
 
     private onSubmit = async (e: FormEvent): Promise<void> => {
@@ -120,28 +137,61 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
         const loginApi = SdkConfig.get("login_api");
         if (loginApi) {
             const email = await this.getUserEmail();
+            if (this.unmounted) return;
             if (!email) {
-                console.warn("[uia] no email resolved → cannot run custom login api");
+                logger.warn("Cannot check the password with login_api: the user's email is unknown");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
 
             this.setState({ validating: true, customError: undefined });
             const isValid = await authenticateViaLoginApi(email, this.state.password);
-            this.setState({ validating: false });
+            if (this.unmounted) return;
 
             if (!isValid) {
+                this.setState({ validating: false });
                 console.warn("[uia] custom login api rejected → stop");
                 this.setState({ customError: _t("auth|incorrect_password") });
                 return;
             }
-        }
 
-        const staticPassword = getMatrixPassword();
-        console.log("[uia] Matrix password verification stage", {
-            userId: this.props.matrixClient.credentials.userId,
-            usingStaticPassword: Boolean(staticPassword),
-        });
+            // The Convay password is right. Now check MATRIX_PASSWORD with the homeserver, before the caller does
+            // anything that can't be undone, such as an identity reset.
+            let matrixPasswordAccepted: boolean;
+            try {
+                matrixPasswordAccepted = await verifyMatrixPassword(this.props.matrixClient);
+            } catch (error) {
+                logger.error("Failed to check MATRIX_PASSWORD with the homeserver", error);
+                if (this.unmounted) return;
+                this.setState({ validating: false, customError: _t("auth|uia|matrix_password_check_failed") });
+                return;
+            }
+            if (this.unmounted) return;
+            this.setState({ validating: false });
+
+            if (!matrixPasswordAccepted) {
+                this.setState({ customError: _t("auth|uia|matrix_password_missing") });
+                return;
+            }
+
+            const localpart = matrixLocalpartFromUserId(this.props.matrixClient.getSafeUserId());
+            if (!localpart) {
+                logger.warn("Cannot authenticate with the homeserver: the user ID has no localpart");
+                this.setState({ customError: _t("auth|incorrect_password") });
+                return;
+            }
+
+            // Convay password is not the Synapse password. Complete Matrix UIA with MATRIX_PASSWORD.
+            this.props.submitAuthDict({
+                type: AuthType.Password,
+                identifier: {
+                    type: "m.id.user",
+                    user: localpart,
+                },
+                password: getMatrixPassword(),
+            });
+            return;
+        }
 
         this.props.submitAuthDict({
             type: AuthType.Password,
@@ -149,24 +199,34 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 type: "m.id.user",
                 user: this.props.matrixClient.credentials.userId,
             },
-            password: staticPassword || this.state.password,
+            password: this.state.password,
         });
     };
 
     private async getUserEmail(): Promise<string | undefined> {
+        const userId = this.props.matrixClient.getSafeUserId();
+        const possibleEmails = possibleEmailsFromMatrixUserId(userId);
+
+        // A stored email that was only guessed from the username may be wrong, so look for a better one first.
         const stored = localStorage.getItem("mx_user_email");
-        if (stored) {
+        if (stored && !isGuessedEmail(stored, userId)) {
             return stored;
         }
 
+        let registered: string[] = [];
         try {
             const { threepids } = await this.props.matrixClient.getThreePids();
-            return threepids.find((t) => t.medium === "email")?.address;
+            registered = threepids.filter((t) => t.medium === "email").map((t) => t.address);
         } catch (error) {
             logger.warn("Failed to fetch threepids for password validation", error);
-            return undefined;
         }
-    };
+
+        const localpart = matrixLocalpartFromUserId(userId);
+        const matching = registered.find((email) => matrixUsernameFromEmail(email) === localpart);
+        // Then split the username at the last "at", since domains rarely contain it. A registered email that doesn't
+        // match the username is the last choice: `login_api` knows the user by the email the username was made from.
+        return matching ?? stored ?? possibleEmails.at(-1) ?? registered[0];
+    }
 
     private onPasswordFieldChange = (ev: ChangeEvent<HTMLInputElement>): void => {
         // enable the submit button iff the password is non-empty
@@ -211,12 +271,20 @@ export class PasswordAuthEntry extends React.Component<IAuthEntryProps, IPasswor
                 <form onSubmit={this.onSubmit} className="mx_InteractiveAuthEntryComponents_passwordSection">
                     <Field
                         className={passwordBoxClass}
-                        type="password"
+                        type={this.state.passwordVisible ? "text" : "password"}
                         name="passwordField"
                         label={_t("common|password")}
                         autoFocus={true}
                         value={this.state.password}
                         onChange={this.onPasswordFieldChange}
+                        postfixComponent={
+                            <PasswordVisibilityToggle
+                                visible={!!this.state.passwordVisible}
+                                onToggle={() =>
+                                    this.setState(({ passwordVisible }) => ({ passwordVisible: !passwordVisible }))
+                                }
+                            />
+                        }
                     />
                     {errorSection}
                     <div className="mx_button_row">{submitButtonOrSpinner}</div>

@@ -1,20 +1,20 @@
 {
     "default_server_config": {
         "m.homeserver": {
-            "base_url": "https://bccmatrix.convay.com",
-            "server_name": "testmatrix.convay.com"
+            "base_url": "https://bccml-chat.convay.com",
+            "server_name": "bccml-chat.convay.com"
         },
         "m.identity_server": {
-            "base_url": "https://sydent-bcc-ml.convay.com"
+            "base_url": "https://bccml-identity.convay.com"
         }
     },
-    "env": "meet2",
     "disable_custom_urls": false,
     "disable_guests": false,
     "disable_login_language_selector": false,
     "disable_3pid_login": true,
     "force_verification": false,
-    "brand": "Convay Chat",
+    "env": "bcc-ml",
+    "brand": "Bangla Chat",
     "integrations_ui_url": "https://scalar.vector.im/",
     "integrations_rest_url": "https://scalar.vector.im/api",
     "integrations_widgets_urls": [
@@ -23,7 +23,7 @@
         "https://scalar-staging.vector.im/_matrix/integrations/v1",
         "https://scalar-staging.vector.im/api"
     ],
-    "permalink_prefix": "https://elementmeet.synesisit.info",
+    "permalink_prefix": "https://bccml-message.convay.com",
     "default_widget_container_height": 280,
     "default_country_code": "GB",
     "show_labs_settings": false,
@@ -49,24 +49,23 @@
     },
     "jitsi": {},
     "element_call": {
-        "brand": "Convay Chat",
+        "brand": "Bangla Chat",
         "use_exclusively": true
     },
     "branding": {
-        "og_image_url": "vector-icons/520.png",
-        "auth_header_logo_url": "vector-icons/520.png",
+        "og_image_url": "vector-icons/bangla_chat.svg",
+        "auth_header_logo_url": "vector-icons/bangla_chat.svg",
         "welcomeBackgroundUrl": "themes/convay_auth_bg.png"
     },
     "livekit": {
-        "livekit_service_url": "https://livekit-bcc-ml.convay.com"
+        "livekit_service_url": "https://bccml-livekit.convay.com"
     },
     "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx",
-    "jwt_validate_url": "https://bcc-ml.synesisit.info:8092/services/organizationsettings/v1/authenticate/by-token",
-    "jwt_failure_redirect_url": "https://bcc-ml.synesisit.info",
-    "login_api": "https://bcc-ml.synesisit.info:8092/services/organizationsettings/v1/authenticate",
-    "matrix_static_password": "Asdf@1234#123",
-    "auth_pages_redirect_url": "https://bcc-ml.synesisit.info",
-    "logout_redirect_url": "https://bcc-ml.synesisit.info",
-    "branding_api_base_url": "https://bcc-ml.synesisit.info:8092/services/dashboard/api",
-    "file_service_base_url": "https://bcc-ml.synesisit.info:8092/services/file-service/file"
+    "jwt_validate_url": "https://bccml.synesisit.info/services/organizationsettings/v1/authenticate/by-token",
+    "jwt_failure_redirect_url": "https://bccml.synesisit.info",
+    "login_api": "https://bccml.synesisit.info/services/organizationsettings/v1/authenticate",
+    "auth_pages_redirect_url": "https://bccml.synesisit.info",
+    "logout_redirect_url": "https://bccml.synesisit.info",
+    "branding_api_base_url": "https://bccml.synesisit.info/services/dashboard/api",
+    "file_service_base_url": "https://bccml.synesisit.info/services/file-service/file"
 }
